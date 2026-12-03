@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tríade Obras">
+  <rect width="512" height="512" rx="116" fill="#151515"/>
+  <path d="M-22 137 534-34v106L-22 243z" fill="#d71920"/>
+  <path d="M-22 286 534 115v60L-22 346z" fill="#fff" opacity=".95"/>
+  <path d="M-22 394 534 223v106L-22 500z" fill="#d71920"/>
+  <rect x="89" y="176" width="334" height="160" rx="42" fill="#151515"/>
+  <text x="256" y="282" fill="#fff" font-size="112" font-family="Arial, sans-serif" font-weight="800" text-anchor="middle">TO</text>
+</svg>

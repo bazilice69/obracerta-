@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#111111" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tríade Obras" />
   <meta name="description" content="Tríade Obras: gestão simples e profissional para obras." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon.svg" />
   <title>Tríade Obras | Gestão de obras</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -84,6 +89,7 @@
         <button id="open-menu" class="icon-button menu-button" aria-label="Abrir menu">☰</button>
         <div class="breadcrumb"><span id="breadcrumb-main">Visão geral</span><span id="breadcrumb-sub"></span></div>
         <div class="topbar-actions">
+          <button id="install-button" class="install-button" type="button">⌄ <span>Instalar</span></button>
           <button class="icon-button notification" aria-label="Notificações">♧<i></i></button>
           <button id="profile-button" class="profile-button" aria-label="Abrir perfil"><span class="avatar">CM</span><span class="profile-copy"><b>Cleber Martins</b><small>Administrador</small></span><span class="chevron">⌄</span></button>
           <div id="profile-menu" class="profile-menu hidden"><button data-page="configuracoes">Minha conta</button><button id="logout-button">Sair da demonstração</button></div>

@@ -33,3 +33,10 @@ Login, permissões e persistência são simulados no navegador. A versão real d
 ## Marca
 
 A marca fictícia **Tríade Obras** e seu monograma foram desenhados de forma original. A paleta usa vermelho, preto/grafite e branco como referência abstrata, sem reproduzir escudos ou ativos oficiais de clubes.
+
+## Uso no iPhone
+
+- O projeto é uma PWA: no Safari, use **Compartilhar → Adicionar à Tela de Início** para criar o ícone da Tríade Obras.
+- A agenda permite baixar compromissos em `.ics` para adicionar ao Calendário do iPhone e abrir a rota da obra no Apple Maps.
+- O lançamento de compra permite fotografar um comprovante diretamente pela câmera do iPhone. Na demonstração, o arquivo fica salvo no navegador.
+- A exportação de relatórios usa planilhas XML formatadas e compatíveis com Microsoft Excel, com cabeçalho, largura de colunas e identidade visual.
