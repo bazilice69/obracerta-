@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111111" />
+  <meta name="description" content="Tríade Obras: gestão simples e profissional para obras." />
+  <title>Tríade Obras | Gestão de obras</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="login-screen" class="login-screen">
+    <section class="login-showcase" aria-label="Apresentação da plataforma">
+      <a class="brand brand-light" href="#" aria-label="Tríade Obras, início">
+        <span class="brand-mark" aria-hidden="true"><i></i><b>TO</b></span>
+        <span><strong>TRÍADE</strong><small>OBRAS</small></span>
+      </a>
+      <div class="showcase-copy">
+        <span class="eyebrow eyebrow-light">GESTÃO QUE SEGUE O RITMO DA OBRA</span>
+        <h1>O controle da sua obra, onde você estiver.</h1>
+        <p>Orçamentos, compras e resultados em uma única visão. Feito para quem resolve as coisas no canteiro, na loja e na rua.</p>
+      </div>
+      <div class="showcase-metrics" aria-label="Indicadores de demonstração">
+        <div><strong>R$ 178 mil</strong><span>em obras acompanhadas</span></div>
+        <div><strong>92%</strong><span>das metas em dia</span></div>
+      </div>
+      <p class="showcase-foot">TRÍADE OBRAS · DEMONSTRAÇÃO PROFISSIONAL</p>
+    </section>
+
+    <section class="login-panel">
+      <div class="login-box">
+        <span class="eyebrow">ACESSO À PLATAFORMA</span>
+        <h2>Bem-vindo de volta.</h2>
+        <p>Entre para acompanhar cada detalhe das suas obras.</p>
+        <form id="login-form" class="login-form">
+          <label>
+            <span>E-mail</span>
+            <input id="email" type="email" value="cleber@triadeobras.com" autocomplete="email" required />
+          </label>
+          <label>
+            <span>Senha</span>
+            <div class="password-wrap">
+              <input id="password" type="password" value="123456" autocomplete="current-password" required />
+              <button id="toggle-password" type="button" class="text-button" aria-label="Mostrar senha">Mostrar</button>
+            </div>
+          </label>
+          <div class="form-options">
+            <label class="check-label"><input type="checkbox" checked /> <span>Lembrar meu acesso</span></label>
+            <button type="button" class="link-button">Esqueci minha senha</button>
+          </div>
+          <button class="primary-button login-button" type="submit">Entrar na plataforma <span>→</span></button>
+        </form>
+        <div class="demo-access"><span></span> <b>Teste profissional:</b> cleber@triadeobras.com · 123456<br><span></span> <b>Teste pessoal:</b> amanda@triadeobras.com · 123456</div>
+      </div>
+      <p class="login-footer">© 2026 Tríade Obras. Gestão prática para quem constrói.</p>
+    </section>
+  </main>
+
+  <div id="app-shell" class="app-shell hidden">
+    <div id="mobile-overlay" class="mobile-overlay"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="#dashboard" aria-label="Tríade Obras, painel">
+          <span class="brand-mark" aria-hidden="true"><i></i><b>TO</b></span>
+          <span><strong>TRÍADE</strong><small>OBRAS</small></span>
+        </a>
+        <button id="close-menu" class="icon-button close-menu" aria-label="Fechar menu">×</button>
+      </div>
+      <nav class="nav-list" aria-label="Navegação principal">
+        <button class="nav-item active" data-page="dashboard"><span>▦</span> Visão geral</button>
+        <button class="nav-item" data-page="obras"><span>⌂</span> Minhas obras</button>
+        <button class="nav-item" data-page="orcamentos"><span>◫</span> Orçamentos</button>
+        <button class="nav-item" data-page="despesas"><span>◌</span> Despesas</button>
+        <button class="nav-item" data-page="relatorios"><span>▥</span> Relatórios</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button class="nav-item" data-page="configuracoes"><span>⚙</span> Configurações</button>
+        <div class="help-card"><span class="help-icon">?</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div>
+      </div>
+    </aside>
+
+    <section class="app-content">
+      <header class="topbar">
+        <button id="open-menu" class="icon-button menu-button" aria-label="Abrir menu">☰</button>
+        <div class="breadcrumb"><span id="breadcrumb-main">Visão geral</span><span id="breadcrumb-sub"></span></div>
+        <div class="topbar-actions">
+          <button class="icon-button notification" aria-label="Notificações">♧<i></i></button>
+          <button id="profile-button" class="profile-button" aria-label="Abrir perfil"><span class="avatar">CM</span><span class="profile-copy"><b>Cleber Martins</b><small>Administrador</small></span><span class="chevron">⌄</span></button>
+          <div id="profile-menu" class="profile-menu hidden"><button data-page="configuracoes">Minha conta</button><button id="logout-button">Sair da demonstração</button></div>
+        </div>
+      </header>
+      <div id="page-root" class="page-root"></div>
+    </section>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+  <script src="app.js"></script>
+</body>
+</html>
