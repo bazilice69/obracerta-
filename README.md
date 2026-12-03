@@ -16,8 +16,11 @@ O protótipo é estático. Abra `index.html` em um navegador ou publique os arqu
 ## Funcionalidades demonstráveis
 
 - Painel com obras, orçado, gasto, saldo e alertas.
+- Agenda inteligente de obras: visitas, entregas, medições, vencimentos, alerta de conflito de horário e conclusão de evento.
 - Cadastro demonstrativo de obra, orçamento e compra profissional.
 - Calculadora de orçamento de engenharia: quantidade, material, mão de obra, equipamento/frete, outros custos, indiretos, impostos e margem.
+- Relatórios com gráficos de categoria, evolução mensal e orçamento versus gasto por obra.
+- Exportação detalhada de despesas e resumo financeiro em CSV compatível com Microsoft Excel.
 - Financeiro pessoal separado do profissional, com filtro por pessoa.
 - Cadastro de gasto pessoal pelo perfil de Amanda ou Cleber.
 - Menu e controle de interface por perfil: Amanda nunca vê módulos profissionais.
