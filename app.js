@@ -113,25 +113,37 @@ function defaultFamilyData(withDemoValues) {
   const demoAmounts = { 'Dízimo/Ofertas': 450, 'Água': 90, 'Energia': 180, 'Aluguel': 1200, 'Mercado': 1100, 'Combustível': 400, 'Convênio dental': 90, 'Convênio médico': 350, 'Farmácia': 150, 'Metas/Investimento': 400, 'Reserva de emergência': 400, 'Lazer': 300, 'Assinaturas': 80, 'Outros': 100 };
   const dueDays = { 'Dízimo/Ofertas': 10, 'Água': 15, 'Energia': 20, 'Aluguel': 5, 'Mercado': 10, 'Combustível': 10, 'Convênio dental': 12, 'Convênio médico': 12, 'Farmácia': 10, 'Metas/Investimento': 10, 'Reserva de emergência': 10, 'Lazer': 15, 'Assinaturas': 8, 'Outros': 15 };
   const currentMonth = monthKeyOf(new Date());
+  // Demonstração coerente: receitas nos próximos 12 meses, com um mês apertado
+  // (sem comissão e com gasto extra) para mostrar o alerta de saldo negativo.
+  const demoIncomes = [];
+  if (withDemoValues) {
+    for (let index = 0; index < 12; index += 1) {
+      const monthKey = addMonths(currentMonth, index);
+      demoIncomes.push({ id: 9001 + index * 3, person: 'Cleber', source: 'Salário', description: 'Salário (exemplo editável)', monthKey, expected: 3500, received: 0 });
+      if (index !== 2) demoIncomes.push({ id: 9002 + index * 3, person: 'Cleber', source: 'Comissão de vendas', description: 'Comissão (exemplo editável)', monthKey, expected: 1000, received: 0 });
+      demoIncomes.push({ id: 9003 + index * 3, person: 'Amanda', source: 'Salário', description: 'Salário (exemplo editável)', monthKey, expected: 2200, received: 0 });
+    }
+  }
+  const tightMonth = addMonths(currentMonth, 2);
   return {
     version: 2,
-    monthlyGoal: 4200,
+    monthlyGoal: 5500,
     percentages: { essenciais: 50, igreja: 10, reserva: 10, metas: 10, lazer: 10, outras: 10 },
-    incomes: withDemoValues ? [
-      { id: 9001, person: 'Cleber', source: 'Salário', description: 'Salário (exemplo editável)', monthKey: currentMonth, expected: 3500, received: 0 },
-      { id: 9002, person: 'Cleber', source: 'Comissão de vendas', description: 'Comissão (exemplo editável)', monthKey: currentMonth, expected: 1000, received: 0 },
-      { id: 9003, person: 'Amanda', source: 'Salário', description: 'Salário (exemplo editável)', monthKey: currentMonth, expected: 2200, received: 0 },
-    ] : [],
+    incomes: demoIncomes,
     commitments: FAMILY_CATEGORIES.map((category, index) => ({
       id: 9100 + index, name: category.name, category: category.name, person: 'Família',
       dueDay: dueDays[category.name] || 10, defaultAmount: withDemoValues ? (demoAmounts[category.name] || 0) : 0,
       active: true, startMonthKey: currentMonth,
     })),
-    commitmentMonths: {},
-    reserve: { current: 0, monthsTarget: 6, monthly: withDemoValues ? 400 : 0 },
-    goals: [],
-    debts: [],
-    periodic: [],
+    commitmentMonths: withDemoValues ? { [tightMonth]: { 9113: { expected: 880 } } } : {},
+    reserve: { current: withDemoValues ? 2400 : 0, monthsTarget: 6, monthly: withDemoValues ? 400 : 0 },
+    goals: withDemoValues ? [{ id: 9201, name: 'Viagem em família (exemplo)', target: 6000, saved: 1800, deadline: addMonths(currentMonth, 10) }] : [],
+    debts: withDemoValues ? [{ id: 9202, name: 'Cartão de crédito (exemplo)', balance: 1800, rate: 9.5, installment: 350 }] : [],
+    periodic: withDemoValues ? [
+      { id: 9203, name: 'IPVA (exemplo)', amount: 1800, dueMonth: 1 },
+      { id: 9204, name: 'IPTU (exemplo)', amount: 1200, dueMonth: 2 },
+      { id: 9205, name: 'Material escolar (exemplo)', amount: 900, dueMonth: 1 },
+    ] : [],
   };
 }
 
