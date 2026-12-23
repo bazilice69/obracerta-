@@ -37,6 +37,14 @@ Interface premium futurista: azul-petróleo profundo, ciano elétrico e vermelho
 
 Toque no botão flutuante **Falar lançamento** (ou nos atalhos no painel, no planejamento da família e no registro de compra) e fale em português. O sistema interpreta a frase, preenche os campos e mostra uma **tela de confirmação editável** — nada é salvo sem confirmar.
 
+Na tela de confirmação, o sistema volta a ouvir automaticamente por um comando curto, sem precisar rolar a tela e tocar no botão:
+
+- **"Confirma"** (ou "confirmar", "salva", "pode salvar", "tá certo", "isso", "ok", "sim") — salva e fecha.
+- **"Cancela"** (ou "descarta", "não salva", "apaga isso") — fecha sem salvar.
+- **"Fala de novo"** (ou "corrige", "tá errado", "de novo") — volta a ouvir um novo lançamento.
+
+Proteções contra salvamento acidental: só frase curta que seja o comando (frase longa contendo "confirma" no meio não salva), o sistema mostra o que ouviu antes de executar, a escuta tem janela de 15 segundos com botão para ouvir de novo e tocar em qualquer campo pausa a escuta para editar manualmente. Os botões continuam funcionando para quem preferir tocar. Não há resumo falado automático de propósito: atrasaria o "confirma" e o microfone poderia ouvir a própria voz do sistema.
+
 Exemplos que funcionam:
 
 - "Gastei 480 de porcelanato na obra da família Nunes, paguei no Pix" (despesa da obra)

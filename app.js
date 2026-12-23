@@ -830,8 +830,8 @@ function bindPageEvents() {
 
 function navigate(page) { state.page = page; closeMobileMenu(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
-function openModal(content) { document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal">${content}</section></div>`; document.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); }); document.querySelectorAll('[data-close-modal]').forEach(button => button.addEventListener('click', closeModal)); }
-function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+function openModal(content) { if (typeof stopVoiceConfirmListening === 'function') stopVoiceConfirmListening(); document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal">${content}</section></div>`; document.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); }); document.querySelectorAll('[data-close-modal]').forEach(button => button.addEventListener('click', closeModal)); }
+function closeModal() { if (typeof stopVoiceConfirmListening === 'function') stopVoiceConfirmListening(); document.getElementById('modal-root').innerHTML = ''; }
 function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label></div><div class="voice-note"><b class="voice-note-icon">${icon('camera')}</b><span><b>Registro por voz:</b> fale a compra e confira os dados antes de salvar. <button type="button" class="family-inline-link" data-voice-start="obra">Falar agora</button></span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment') }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada na obra com sucesso.'); }); }
 function quoteModal() { openModal(`<div class="modal-head"><div><h2>Novo orçamento</h2><p>Comece a proposta para um novo cliente.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="quote-form"><div class="form-grid"><label>Nome do cliente<input name="client" placeholder="Ex.: Ana Silva" required /></label><label>Nome da obra<input name="project" placeholder="Ex.: Reforma do apartamento" required /></label><label>Valor total<input name="value" type="number" min="0" step="0.01" placeholder="Ex.: 25000" required /></label><label>Validade<select><option>15 dias</option><option>30 dias</option></select></label></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Criar orçamento</button></div></form>`); document.getElementById('quote-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.quotes.unshift({ id: Date.now(), number: `ORC-${String(270 + state.data.quotes.length + 1).padStart(4, '0')}`, client: form.get('client'), project: form.get('project'), value: Number(form.get('value')), date: '13 jun 2026', status: 'Em negociação' }); save(); closeModal(); render(); toast('Orçamento criado e pronto para editar.'); }); }
 function workModal() { openModal(`<div class="modal-head"><div><h2>Nova obra</h2><p>Cadastre a obra para começar o acompanhamento.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="work-form"><div class="form-grid"><label>Nome da obra<input name="name" placeholder="Ex.: Reforma da casa" required /></label><label>Cliente<input name="client" placeholder="Ex.: João da Silva" required /></label><label class="full">Endereço<input name="address" placeholder="Bairro · Cidade/UF" required /></label><label>Valor contratado<input name="budget" type="number" min="0" step="0.01" required /></label><label>Prazo previsto<input name="deadline" placeholder="Ex.: 30 ago 2026" required /></label></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Cadastrar obra</button></div></form>`); document.getElementById('work-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.projects.push({ id: Date.now(), name: form.get('name'), client: form.get('client'), address: form.get('address'), budget: Number(form.get('budget')), spent: 0, progress: 0, status: 'Em andamento', tone: 'dark', deadline: form.get('deadline') }); save(); closeModal(); render(); toast('Nova obra cadastrada com sucesso.'); }); }
@@ -1194,6 +1194,25 @@ function parseVoiceCommand(text, options) {
   }
   return result;
 }
+function parseVoiceConfirmCommand(text) {
+  // Comando falado na tela de confirmação. Segurança: só aceita frase
+  // curta que seja (quase) só o comando — uma frase longa contendo
+  // "confirma" no meio NÃO salva nada.
+  let normalized = voiceNormalize(text).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  normalized = normalized.replace(/^(por favor|pfv)\s+/, '').replace(/\s+(por favor|pfv)$/, '');
+  if (!normalized) return null;
+  const tokens = normalized.split(' ');
+  if (tokens.length > 4) return null;
+  const commands = {
+    confirm: ['confirma', 'confirmar', 'confirmado', 'confirmada', 'salva', 'salvar', 'pode salvar', 'pode confirmar', 'ta certo', 'esta certo', 'isso', 'isso ai', 'ok', 'sim', 'sim confirma', 'confirma ai', 'salva ai', 'confirma isso', 'salva isso', 'fechou'],
+    cancel: ['cancela', 'cancelar', 'cancelado', 'descarta', 'descartar', 'nao salva', 'nao salvar', 'nao confirma', 'apaga isso', 'apaga', 'nao'],
+    redo: ['fala de novo', 'falar de novo', 'corrigir', 'corrige', 'ta errado', 'esta errado', 'errado', 'de novo', 'tenta de novo', 'tentar de novo'],
+  };
+  for (const [command, phrases] of Object.entries(commands)) {
+    if (phrases.includes(normalized)) return command;
+  }
+  return null;
+}
 // VOICE-PARSER-END
 
 /* ===== Interface de voz: botão flutuante, overlay e confirmação ===== */
@@ -1258,6 +1277,7 @@ function stopVoiceRecognition() {
 }
 
 function startVoice(hint) {
+  stopVoiceConfirmListening();
   voiceHint = hint || (state.page === 'pessoal' ? 'familia' : '');
   voiceFinalTranscript = '';
   if (!voiceSupported()) {
@@ -1381,8 +1401,182 @@ function voiceConfirmFields(parsed) {
     ${specific}`;
 }
 
-function voiceConfirmModal(parsed) {
+/* Confirmação por voz: ao abrir a conferência, o sistema volta a ouvir
+   por um comando curto ("confirma", "cancela", "fala de novo") para não
+   precisar rolar a tela e tocar no botão. Proteções: só frase curta que
+   seja o comando, só resultado final do reconhecimento, janela de
+   escuta com timeout, para de ouvir ao tocar num campo e mostra o que
+   ouviu antes de executar. Sem resumo falado automático de propósito:
+   atrasaria o "confirma" e o microfone poderia ouvir a própria voz do
+   sistema — prioridade é confirmar rápido e confiável. */
+var voiceConfirmState = null;
+let voiceConfirmTimeoutMs = 15000;
+
+function setVoiceCommandBar(mode, title, sub, toggleLabel) {
+  const bar = document.getElementById('voice-command-bar');
+  if (!bar) return;
+  bar.className = `voice-command-bar ${mode}`;
+  const titleEl = document.getElementById('voice-command-title');
+  const subEl = document.getElementById('voice-command-sub');
+  const toggle = document.getElementById('voice-command-toggle');
+  if (titleEl) titleEl.textContent = title;
+  if (subEl) subEl.textContent = sub || '';
+  if (toggle) {
+    toggle.hidden = !toggleLabel;
+    if (toggleLabel) toggle.textContent = toggleLabel;
+  }
+}
+
+function stopVoiceConfirmListening() {
+  if (!voiceConfirmState) return;
+  const current = voiceConfirmState;
+  clearTimeout(current.startTimer);
+  clearTimeout(current.timeoutTimer);
+  clearTimeout(current.executeTimer);
+  clearTimeout(current.restartTimer);
+  current.startTimer = null;
+  current.timeoutTimer = null;
+  current.executeTimer = null;
+  current.restartTimer = null;
+  current.listening = false;
+  current.deadline = 0;
+  if (current.recognition) {
+    try { current.recognition.onresult = null; current.recognition.onerror = null; current.recognition.onend = null; current.recognition.stop(); } catch (error) { /* já parado */ }
+    current.recognition = null;
+  }
+  const fab = document.getElementById('voice-fab');
+  if (fab && !voiceRecognition) fab.classList.remove('listening');
+}
+
+function voiceCommandIdle(message) {
+  stopVoiceConfirmListening();
+  if (voiceSupported()) setVoiceCommandBar('idle', message || 'Toque para confirmar falando', 'Diga “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Ouvir comando');
+}
+
+function executeVoiceConfirmCommand(command, heard) {
+  const current = voiceConfirmState;
+  if (!current) return;
+  const actions = { confirm: 'salvando...', cancel: 'cancelando...', redo: 'ouvindo de novo...' };
+  setVoiceCommandBar('heard', `Você disse: “${heard}”`, actions[command], '');
+  // Pequena pausa para a pessoa ver o que foi ouvido; tocar num campo,
+  // cancelar ou fechar nesse intervalo interrompe a ação.
+  current.executeTimer = setTimeout(() => {
+    if (voiceConfirmState !== current) return;
+    stopVoiceConfirmListening();
+    if (command === 'confirm') {
+      const form = document.getElementById('voice-confirm-form');
+      if (form) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    } else if (command === 'cancel') {
+      closeModal();
+      toast('Lançamento cancelado. Nada foi salvo.');
+    } else {
+      startVoice(voiceHint);
+    }
+  }, 550);
+}
+
+function startVoiceConfirmListening() {
+  const current = voiceConfirmState;
+  if (!current || !voiceSupported()) return;
+  stopVoiceConfirmListening();
+  current.deadline = Date.now() + voiceConfirmTimeoutMs;
+  current.timeoutTimer = setTimeout(() => {
+    if (voiceConfirmState === current && current.listening) {
+      voiceCommandIdle('Não ouvi o comando');
+    }
+  }, voiceConfirmTimeoutMs);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const launch = () => {
+    if (voiceConfirmState !== current || !document.getElementById('voice-confirm-form')) return;
+    if (Date.now() >= current.deadline) { voiceCommandIdle('Não ouvi o comando'); return; }
+    const recognition = new Recognition();
+    current.recognition = recognition;
+    current.listening = true;
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 3;
+    setVoiceCommandBar('listening', 'Ouvindo... diga “confirma”', 'Ou fale “cancela” ou “fala de novo”. Tocar num campo pausa a escuta.', 'Parar de ouvir');
+    const fab = document.getElementById('voice-fab');
+    if (fab) fab.classList.add('listening');
+    let finalHeard = '';
+    let commandFound = null;
+    let fatalError = '';
+    recognition.onresult = event => {
+      if (voiceConfirmState !== current) return;
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        const alternatives = [];
+        for (let alt = 0; alt < result.length; alt += 1) alternatives.push(result[alt].transcript);
+        if (!alternatives.length && result[0]) alternatives.push(result[0].transcript);
+        if (result.isFinal) {
+          finalHeard = (alternatives[0] || '').trim();
+          for (const alternative of alternatives) {
+            const command = parseVoiceConfirmCommand(alternative);
+            if (command) { commandFound = command; finalHeard = alternative.trim(); break; }
+          }
+        } else if (alternatives[0]) {
+          setVoiceCommandBar('listening', 'Ouvindo... diga “confirma”', `Você está falando: “${alternatives[0].trim()}”`, 'Parar de ouvir');
+        }
+      }
+    };
+    recognition.onerror = event => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') fatalError = 'Permissão do microfone negada. Libere o microfone ou use os botões abaixo.';
+      else if (event.error === 'network') fatalError = 'Sem internet para reconhecer a voz. Confira a conexão ou use os botões abaixo.';
+      else if (event.error === 'audio-capture') fatalError = 'Não encontrei o microfone deste aparelho. Use os botões abaixo.';
+      // 'no-speech' e 'aborted': tratados no onend, dentro da janela.
+    };
+    recognition.onend = () => {
+      if (voiceConfirmState !== current) return;
+      current.recognition = null;
+      current.listening = false;
+      if (commandFound) { clearTimeout(current.timeoutTimer); executeVoiceConfirmCommand(commandFound, finalHeard); return; }
+      if (fatalError) {
+        stopVoiceConfirmListening();
+        setVoiceCommandBar('error', 'Não consegui ouvir o comando', fatalError, 'Tentar de novo');
+        return;
+      }
+      if (finalHeard) {
+        // Falou algo que não é comando (inclusive frase longa com
+        // "confirma" no meio): não executa nada e oferece tentar de novo.
+        stopVoiceConfirmListening();
+        setVoiceCommandBar('idle', `Ouvi “${finalHeard}”, mas não é um comando`, 'Diga só “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Ouvir comando');
+        return;
+      }
+      // Silêncio: continua ouvindo até o fim da janela.
+      if (Date.now() < current.deadline - 400) {
+        current.restartTimer = setTimeout(launch, 250);
+      } else {
+        voiceCommandIdle('Não ouvi o comando');
+      }
+    };
+    try { recognition.start(); } catch (error) {
+      current.listening = false;
+      stopVoiceConfirmListening();
+      setVoiceCommandBar('idle', 'Toque para confirmar falando', 'Diga “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Ouvir comando');
+    }
+  };
+  launch();
+}
+
+function voiceCommandBarHtml(autoListen) {
+  if (!voiceSupported()) {
+    return `<div class="voice-command-bar unsupported" id="voice-command-bar">
+      <span class="voice-command-icon">${icon('mic')}</span>
+      <div class="voice-command-copy"><b id="voice-command-title">Confirmação por voz não disponível neste navegador</b><small id="voice-command-sub">Use os botões abaixo para confirmar, cancelar ou falar de novo.</small></div>
+    </div>`;
+  }
+  return `<div class="voice-command-bar ${autoListen ? 'listening' : 'idle'}" id="voice-command-bar" aria-live="polite">
+    <span class="voice-command-icon">${icon('mic')}</span>
+    <div class="voice-command-copy"><b id="voice-command-title">${autoListen ? 'Ouvindo... diga “confirma”' : 'Toque para confirmar falando'}</b><small id="voice-command-sub">Ou fale “cancela” ou “fala de novo”. Tocar num campo pausa a escuta.</small></div>
+    <button type="button" class="voice-command-toggle" id="voice-command-toggle" ${autoListen ? '' : ''}>${autoListen ? 'Parar de ouvir' : 'Ouvir comando'}</button>
+  </div>`;
+}
+
+function voiceConfirmModal(parsed, options) {
+  const autoListen = !options || options.autoListen !== false;
   openModal(`<div class="modal-head"><div><span class="eyebrow">LANÇAMENTO POR VOZ</span><h2>Confira antes de salvar</h2><p>Você falou: “${esc(parsed.transcript)}”</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div>
+  ${voiceCommandBarHtml(autoListen && voiceSupported())}
   <form id="voice-confirm-form"><div class="form-grid" id="voice-confirm-fields">${voiceConfirmFields(parsed)}</div>
   <div class="voice-note"><b class="voice-note-icon">${icon('mic')}</b><span>Entendi como <b>${VOICE_TYPE_LABELS[parsed.type]}</b> de <b>${currency(parsed.amount)}</b>. Ajuste qualquer campo antes de confirmar — nada é salvo sem a sua confirmação.</span></div>
   <div class="modal-footer voice-confirm-actions">
@@ -1391,6 +1585,22 @@ function voiceConfirmModal(parsed) {
     <button type="submit" class="primary-button small-primary">${icon('check', 'icon icon-sm')} Confirmar e salvar</button>
   </div></form>`);
   const form = document.getElementById('voice-confirm-form');
+  voiceConfirmState = { parsed, recognition: null, listening: false, deadline: 0, startTimer: null, timeoutTimer: null, executeTimer: null, restartTimer: null };
+  const commandToggle = document.getElementById('voice-command-toggle');
+  if (commandToggle) commandToggle.addEventListener('click', () => {
+    if (voiceConfirmState && (voiceConfirmState.listening || voiceConfirmState.startTimer)) voiceCommandIdle('Escuta pausada');
+    else startVoiceConfirmListening();
+  });
+  // Tocar num campo para editar pausa a escuta na hora (e cancela uma
+  // ação por voz ainda não executada); o botão retoma quando quiser.
+  const pauseForEdit = event => {
+    if (!event.target.closest('input, select, textarea')) return;
+    if (voiceConfirmState && (voiceConfirmState.listening || voiceConfirmState.startTimer || voiceConfirmState.executeTimer)) {
+      voiceCommandIdle('Escuta pausada para você editar');
+    }
+  };
+  form.addEventListener('focusin', pauseForEdit);
+  form.addEventListener('pointerdown', pauseForEdit);
   document.getElementById('voice-retry').addEventListener('click', () => startVoice(voiceHint));
   document.getElementById('voice-type-select').addEventListener('change', event => {
     const data = new FormData(form);
@@ -1398,12 +1608,25 @@ function voiceConfirmModal(parsed) {
     if (updated.type === 'receita' && !updated.source) updated.source = 'Outras rendas';
     if (updated.type === 'obra' && !updated.projectId) updated.projectId = state.selectedProjectId;
     if ((updated.type === 'gasto' || updated.type === 'compromisso') && !FAMILY_CATEGORIES.some(category => category.name === updated.category)) updated.category = 'Outros';
-    voiceConfirmModal(updated);
+    voiceConfirmModal(updated, { autoListen: false });
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
+    stopVoiceConfirmListening();
     saveVoiceEntry(new FormData(form), parsed);
+    // Se não salvou (valor inválido), a tela continua aberta: oferece
+    // voltar a ouvir o comando.
+    if (document.getElementById('voice-confirm-form') && voiceSupported()) {
+      setVoiceCommandBar('idle', 'Confira o valor e tente de novo', 'Diga “confirma” depois de corrigir — toque em Ouvir comando — ou use os botões abaixo.', 'Ouvir comando');
+    }
   });
+  if (autoListen && voiceSupported()) {
+    // Respiro para o reconhecimento anterior liberar o microfone.
+    voiceConfirmState.startTimer = setTimeout(() => {
+      if (voiceConfirmState) voiceConfirmState.startTimer = null;
+      startVoiceConfirmListening();
+    }, 400);
+  }
 }
 
 function saveVoiceEntry(data, parsed) {
@@ -1456,4 +1679,4 @@ function setupVoice() {
   });
 }
 setupVoice();
-window.TriadeVoice = { parseVoiceCommand, startVoice, voiceSupported };
+window.TriadeVoice = { parseVoiceCommand, parseVoiceConfirmCommand, startVoice, voiceSupported, setConfirmTimeoutMs: ms => { voiceConfirmTimeoutMs = ms; } };
