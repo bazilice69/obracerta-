@@ -58,9 +58,27 @@ Requisitos: Chrome no Android ou Safari atualizado no iPhone, internet ativa e p
 
 Se a escuta automática do comando não for liberada no aparelho, a tela de confirmação mostra no topo um botão grande **"Tocar e falar confirma"** — um toque e falar o comando, sem precisar rolar a tela até os botões manuais. Erros transitórios do microfone (comuns ao encadear duas escutas no Android) reiniciam a escuta automaticamente dentro da janela de 15 segundos.
 
+## Modo Direção (v11)
+
+Pensado para quem anda muito na rua/de carro e não quer parar para digitar — por exemplo, ao ver uma notinha fiscal perdida no carro. Toque em **Modo direção** (botão acima do "Falar lançamento"): abre uma tela gigante e minimalista, com um orbe de microfone enorme, texto mínimo e a tela mantida acesa (Wake Lock, quando o navegador permite).
+
+Um toque no orbe e o resto é conversa falada, em ciclo:
+
+1. O sistema fala **"Pode falar o lançamento"** e ouve (ex.: "Gastei 480 de porcelanato na obra, paguei no Pix").
+2. O sistema fala o resumo curto — "Porcelanato, 480 reais, obra Residência Família Nunes, Pix. Confirma?" — e ouve **"confirma"**, **"cancela"** ou **"fala de novo"**.
+3. Ao salvar, fala **"Salvo. Quer lançar outro?"** — responda **"outro"** para repetir o ciclo ou **"encerrar"** para sair. Também dá para sair pelo botão grande na tela.
+
+Trava anti-eco: a escuta só começa depois que a fala do sistema termina, para o microfone nunca ouvir a própria voz do sistema e disparar comando. Se não entender, o sistema pede para falar de novo algumas vezes antes de desistir sem salvar nada. As proteções contra salvamento acidental são as mesmas da confirmação por voz (só comando curto). O perfil da Amanda usa o modo direção só com lançamentos da família.
+
+Segurança e limites honestos: use com o celular no suporte, olhos na rua; se precisar olhar ou tocar, pare o carro. O navegador exige o app aberto na tela — o modo direção **não funciona com a tela bloqueada nem em segundo plano** — e precisa de internet e microfone liberado (Chrome no Android ou Safari atualizado no iPhone). Em local muito barulhento, o reconhecimento pode errar; é para isso que existe o resumo falado antes de salvar.
+
+## Layout mobile (v10)
+
+Correção do layout que estourava a tela no celular: o gráfico de 12 meses forçava a página da família a 548px em qualquer aparelho (colunas com largura mínima do conteúdo), as tabelas de 560–700px e o calendário da agenda exigiam arrastar para o lado. Agora os gráficos encolhem de verdade, as tabelas viram cartões empilhados no celular, os dias da agenda empilham, as abas da obra cabem inteiras e nenhum elemento essencial fica fora da tela nas larguras de 320 a 430px (auditoria automatizada de overflow em todas as telas).
+
 ## Atualizações e versão
 
-A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v10**) — é assim que se confere se a atualização chegou ao aparelho.
+A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v11**) — é assim que se confere se a atualização chegou ao aparelho.
 
 O service worker busca os arquivos principais (página, `app.js`, `styles.css`) primeiro na rede e só usa a cópia guardada quando está offline. Ao abrir o app, voltar para ele ou recuperar a internet, ele verifica se há versão nova; quando ela assume, a página recarrega uma única vez sozinha. Se houver um lançamento aberto na tela, nada é interrompido: aparece o aviso **"Nova versão disponível"** e a atualização entra ao tocar nele. Os dados salvos no aparelho não são apagados na atualização.
 

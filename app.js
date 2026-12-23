@@ -1,6 +1,6 @@
 /* Versão do aplicativo exibida no login e no menu (conferir no aparelho
    se a atualização chegou). Subir junto com o CACHE_NAME do sw.js. */
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 
 const initialData = {
   projects: [
@@ -98,7 +98,8 @@ const ICON_PATHS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>'
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>',
+  steering: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><path d="M3.5 10h5.9M14.6 10h5.9M12 14.6V21"/>'
 };
 const icon = (name, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`;
 
@@ -1731,7 +1732,8 @@ function voiceConfirmModal(parsed, options) {
   }
 }
 
-function saveVoiceEntry(data, parsed) {
+function saveVoiceEntry(data, parsed, options) {
+  const stay = Boolean(options && options.stay);
   const type = data.get('type');
   const amount = parseAmount(data.get('amount'));
   const description = String(data.get('description') || '').trim() || VOICE_TYPE_LABELS[type];
@@ -1744,15 +1746,13 @@ function saveVoiceEntry(data, parsed) {
     project.spent += amount;
     project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100));
     state.selectedProjectId = project.id;
-    save(); closeModal(); navigate('despesas');
-    toast(`Despesa de ${currency(amount)} lançada em ${project.name}.`);
+    save(); if (!stay) { closeModal(); navigate('despesas'); toast(`Despesa de ${currency(amount)} lançada em ${project.name}.`); } return true;
   } else if (type === 'receita') {
     const dateISO = data.get('dateISO') || todayISO();
     const monthKey = String(dateISO).slice(0, 7);
     familyData().incomes.push({ id: Date.now(), person: data.get('person'), source: data.get('source'), description, monthKey, expected: amount, received: data.get('received') === 'on' ? amount : 0 });
     state.familyMonth = monthKey;
-    save(); closeModal(); navigate('pessoal');
-    toast(`Receita de ${currency(amount)} lançada no planejamento da família.`);
+    save(); if (!stay) { closeModal(); navigate('pessoal'); toast(`Receita de ${currency(amount)} lançada no planejamento da família.`); } return true;
   } else if (type === 'compromisso') {
     const category = data.get('category');
     const monthKey = data.get('monthKey') || monthKeyOf(new Date());
@@ -1761,24 +1761,377 @@ function saveVoiceEntry(data, parsed) {
     if (existing) Object.assign(existing, values);
     else familyData().commitments.push({ id: Date.now(), ...values });
     state.familyMonth = monthKey;
-    save(); closeModal(); navigate('pessoal');
-    toast(existing ? `Compromisso ${description} atualizado para ${currency(amount)} por mês.` : `Compromisso ${description} de ${currency(amount)} por mês criado.`);
+    save(); if (!stay) { closeModal(); navigate('pessoal'); toast(existing ? `Compromisso ${description} atualizado para ${currency(amount)} por mês.` : `Compromisso ${description} de ${currency(amount)} por mês criado.`); } return true;
   } else {
     const dateISO = data.get('dateISO') || todayISO();
     state.data.personalExpenses.unshift({ id: Date.now(), person: data.get('person'), amount, category: data.get('category'), description, payment: data.get('payment'), dateISO, date: dateLabelFromISO(dateISO), monthKey: String(dateISO).slice(0, 7) });
     state.familyMonth = String(dateISO).slice(0, 7);
-    save(); closeModal(); navigate('pessoal');
-    toast(`Gasto de ${currency(amount)} lançado no planejamento da família.`);
+    save(); if (!stay) { closeModal(); navigate('pessoal'); toast(`Gasto de ${currency(amount)} lançado no planejamento da família.`); } return true;
   }
 }
+
+/* ===== Modo Direção: ciclo 100% falado, olhos na rua =====
+   Um toque no orbe gigante e o resto é conversa: o sistema fala,
+   ouve o lançamento, fala o resumo, ouve "confirma" e salva.
+   Trava anti-eco essencial: a escuta só começa DEPOIS que a fala
+   do sistema termina (onend do TTS + respiro), para o microfone
+   nunca ouvir a própria voz do sistema e disparar comando. */
+const drive = {
+  active: false, phase: 'idle', parsed: null, retries: 0,
+  recognition: null, wakeLock: null, speaking: false, savedCount: 0,
+};
+
+function driveSetScreen(title, sub) {
+  const titleEl = document.getElementById('drive-title');
+  const subEl = document.getElementById('drive-sub');
+  const orb = document.getElementById('drive-orb');
+  if (titleEl) titleEl.textContent = title;
+  if (subEl) subEl.textContent = sub || '';
+  if (orb) {
+    orb.classList.toggle('listening', drive.phase.startsWith('listening'));
+    orb.classList.toggle('speaking', drive.phase === 'speaking');
+  }
+}
+
+function driveSpeak(text, done) {
+  drive.phase = 'speaking';
+  drive.speaking = true;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    drive.speaking = false;
+    // Respiro após a fala: o microfone só abre com a voz do sistema
+    // já encerrada, nunca durante ela (trava anti-eco).
+    setTimeout(() => { if (drive.active && done) done(); }, 380);
+  };
+  const synth = window.speechSynthesis;
+  if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+    setTimeout(finish, 450);
+    return;
+  }
+  try {
+    synth.cancel();
+    const utterance = new window.SpeechSynthesisUtterance(text);
+    utterance.lang = 'pt-BR';
+    utterance.rate = 1.02;
+    const voices = synth.getVoices ? synth.getVoices() : [];
+    const ptVoice = voices.find(voice => /^pt[-_]BR/i.test(voice.lang)) || voices.find(voice => /^pt/i.test(voice.lang));
+    if (ptVoice) utterance.voice = ptVoice;
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    synth.speak(utterance);
+    // Segurança: se o onend nunca vier (bug de navegador), segue o ciclo.
+    setTimeout(finish, Math.min(14000, 2500 + text.length * 95));
+  } catch (error) {
+    setTimeout(finish, 450);
+  }
+}
+
+function driveStopListening() {
+  if (drive.recognition) {
+    try {
+      drive.recognition.onresult = null;
+      drive.recognition.onerror = null;
+      drive.recognition.onend = null;
+      drive.recognition.stop();
+    } catch (error) { /* já parado */ }
+    drive.recognition = null;
+  }
+}
+
+function driveListen(phase, onFinal, onFail) {
+  if (!drive.active || drive.speaking) return; // nunca ouvir falando (anti-eco)
+  if (!voiceSupported()) { onFail('unsupported'); return; }
+  drive.phase = phase;
+  driveStopListening();
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const recognition = new Recognition();
+  drive.recognition = recognition;
+  recognition.lang = 'pt-BR';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  recognition.maxAlternatives = 1;
+  let settled = false;
+  const settle = (fn, arg) => {
+    if (settled) return;
+    settled = true;
+    drive.recognition = null;
+    if (drive.active) fn(arg);
+  };
+  recognition.onresult = event => {
+    let interim = '';
+    let finalText = '';
+    for (let i = event.resultIndex || 0; i < event.results.length; i++) {
+      const result = event.results[i];
+      const transcript = result[0] && result[0].transcript ? result[0].transcript : '';
+      if (result.isFinal) finalText += transcript;
+      else interim += transcript;
+    }
+    const heard = document.getElementById('drive-heard');
+    if (heard && (interim || finalText)) heard.textContent = '“' + (finalText || interim).trim() + '”';
+    if (finalText.trim()) settle(onFinal, finalText.trim());
+  };
+  recognition.onerror = event => settle(onFail, (event && event.error) || 'error');
+  recognition.onend = () => settle(onFail, 'no-speech');
+  try {
+    recognition.start();
+  } catch (error) {
+    settle(onFail, 'start-error');
+  }
+}
+
+function driveAmountSpoken(amount) {
+  const value = Number(amount || 0);
+  const reais = Math.floor(value);
+  const centavos = Math.round((value - reais) * 100);
+  let text = reais.toLocaleString('pt-BR') + (reais === 1 ? ' real' : ' reais');
+  if (centavos) text += ' e ' + centavos + (centavos === 1 ? ' centavo' : ' centavos');
+  return text;
+}
+
+function driveSummary(parsed) {
+  const amount = driveAmountSpoken(parsed.amount);
+  if (parsed.type === 'obra') {
+    const project = projectById(parsed.projectId);
+    return `${parsed.description}, ${amount}, obra ${project ? project.name : ''}, ${parsed.payment === 'Cartão' ? 'cartão' : parsed.payment}. Confirma?`;
+  }
+  if (parsed.type === 'receita') {
+    return `Receita: ${parsed.description}, ${amount}, ${parsed.received ? 'já recebido' : 'previsto'}. Confirma?`;
+  }
+  if (parsed.type === 'compromisso') {
+    return `Compromisso mensal: ${parsed.description}, ${amount} por mês, vence dia ${parsed.dueDay || 10}. Confirma?`;
+  }
+  return `${parsed.description}, ${amount}, família, ${parsed.payment === 'Cartão' ? 'cartão' : parsed.payment}. Confirma?`;
+}
+
+function driveSaveParsed(parsed) {
+  const data = new FormData();
+  data.set('type', parsed.type);
+  data.set('amount', String(parsed.amount));
+  data.set('description', parsed.description || '');
+  data.set('dateISO', parsed.dateISO || todayISO());
+  data.set('person', parsed.person || (state.user.role === 'personal' ? 'Amanda' : 'Cleber'));
+  data.set('category', parsed.category || 'Outros');
+  data.set('source', parsed.source || 'Outras rendas');
+  data.set('supplier', parsed.supplier || 'Lançamento por voz');
+  data.set('projectId', String(parsed.projectId || state.selectedProjectId || ''));
+  data.set('dueDay', String(parsed.dueDay || 10));
+  data.set('monthKey', String(parsed.dateISO || todayISO()).slice(0, 7));
+  data.set('payment', parsed.type === 'obra'
+    ? (parsed.payment === 'Cartão' ? 'Cartão final 2184' : parsed.payment)
+    : (parsed.payment === 'Cartão' ? 'Cartão pessoal' : parsed.payment));
+  if (parsed.received) data.set('received', 'on');
+  return saveVoiceEntry(data, parsed, { stay: true });
+}
+
+function driveAskAnother(message) {
+  drive.phase = 'speaking';
+  const count = document.getElementById('drive-count');
+  if (count) count.textContent = drive.savedCount ? drive.savedCount + ' salvo(s) nesta sessão' : '';
+  driveSetScreen(message, 'Fale “outro” para lançar mais um, ou “encerrar” para sair.');
+  driveSpeak(`${message} Quer lançar outro?`, () => {
+    driveSetScreen('Quer lançar outro?', 'Fale “outro” ou “encerrar”.');
+    driveListen('listening-again', text => {
+      const normalized = voiceNormalize(text);
+      if (['sim', 'outro', 'outra', 'quero', 'lancar outro', 'mais um', 'continua', 'continuar'].includes(normalized)) {
+        drive.retries = 0;
+        driveStartCycle();
+      } else if (['nao', 'encerrar', 'encerra', 'sair', 'para', 'parar', 'chega', 'acabou'].includes(normalized)) {
+        exitDriveMode(true);
+      } else if (drive.retries < 1) {
+        drive.retries += 1;
+        driveAskAnother('Não entendi.');
+      } else {
+        exitDriveMode(true);
+      }
+    }, () => exitDriveMode(true));
+  });
+}
+
+function driveListenConfirm() {
+  driveSetScreen('Confirma?', 'Fale “confirma”, “cancela” ou “fala de novo”.');
+  driveListen('listening-confirm', text => {
+    const normalized = voiceNormalize(text);
+    if (['encerrar', 'encerra', 'sair'].includes(normalized)) { exitDriveMode(true); return; }
+    const command = parseVoiceConfirmCommand(text);
+    if (command === 'confirm') {
+      const ok = driveSaveParsed(drive.parsed);
+      drive.parsed = null;
+      if (ok) drive.savedCount += 1;
+      drive.retries = 0;
+      driveAskAnother(ok ? 'Salvo.' : 'Não consegui salvar.');
+    } else if (command === 'cancel') {
+      drive.parsed = null;
+      drive.retries = 0;
+      driveAskAnother('Cancelado.');
+    } else if (command === 'redo') {
+      drive.parsed = null;
+      drive.retries = 0;
+      driveStartCycle();
+    } else if (drive.retries < 2) {
+      drive.retries += 1;
+      driveSetScreen('Não entendi', 'Fale “confirma” ou “cancela”.');
+      driveSpeak('Não entendi. Fala confirma ou cancela.', driveListenConfirm);
+    } else {
+      drive.parsed = null;
+      driveAskAnother('Não entendi o comando, não salvei nada.');
+    }
+  }, () => {
+    if (drive.retries < 2) {
+      drive.retries += 1;
+      driveSpeak('Não ouvi. Fala confirma ou cancela.', driveListenConfirm);
+    } else {
+      drive.parsed = null;
+      driveAskAnother('Não ouvi o comando, não salvei nada.');
+    }
+  });
+}
+
+function driveListenEntry() {
+  driveSetScreen('Ouvindo...', 'Fale o lançamento com o valor.');
+  driveListen('listening-entry', text => {
+    const normalized = voiceNormalize(text);
+    if (['encerrar', 'encerra', 'sair', 'cancelar', 'cancela'].includes(normalized)) { exitDriveMode(true); return; }
+    const parsed = parseVoiceCommand(text, {
+      role: state.user.role,
+      hint: state.user.role === 'personal' ? 'familia' : '',
+      person: state.user.role === 'personal' ? 'Amanda' : 'Cleber',
+      projects: state.data.projects,
+      selectedProjectId: state.selectedProjectId,
+      today: todayISO(),
+    });
+    if (parsed.error) {
+      if (drive.retries < 2) {
+        drive.retries += 1;
+        driveSetScreen('Não entendi', 'Fale de novo, com o valor. Ex.: “Mercado 620 no cartão”.');
+        driveSpeak('Não entendi. Fala de novo, com o valor.', driveListenEntry);
+      } else {
+        driveAskAnother('Não consegui entender o lançamento.');
+      }
+      return;
+    }
+    drive.parsed = parsed;
+    drive.retries = 0;
+    driveSetScreen('Confirma?', driveSummary(parsed).replace(' Confirma?', ''));
+    driveSpeak(driveSummary(parsed), driveListenConfirm);
+  }, error => {
+    if (error === 'not-allowed' || error === 'service-not-allowed' || error === 'unsupported') {
+      driveSetScreen('Microfone não liberado', 'Libere o microfone para este site e toque no orbe para tentar de novo.');
+      drive.phase = 'idle';
+      driveSpeak('O microfone não está liberado. Libere o microfone e toque no botão para tentar de novo.', () => { drive.phase = 'idle'; });
+      return;
+    }
+    if (drive.retries < 2) {
+      drive.retries += 1;
+      driveSetScreen('Não ouvi', 'Fale de novo, com o valor.');
+      driveSpeak('Não ouvi. Fala de novo, com o valor.', driveListenEntry);
+    } else {
+      driveAskAnother('Não consegui ouvir o lançamento.');
+    }
+  });
+}
+
+function driveStartCycle() {
+  if (!drive.active) return;
+  drive.parsed = null;
+  const heard = document.getElementById('drive-heard');
+  if (heard) heard.textContent = '';
+  driveSetScreen('Pode falar', 'Ex.: “Gastei 480 de porcelanato na obra, paguei no Pix”.');
+  driveSpeak('Pode falar o lançamento.', driveListenEntry);
+}
+
+async function driveRequestWakeLock() {
+  try {
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      drive.wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch (error) { drive.wakeLock = null; /* fallback silencioso */ }
+}
+
+function enterDriveMode() {
+  if (drive.active) return;
+  stopVoiceRecognition();
+  stopVoiceConfirmListening();
+  drive.active = true;
+  drive.phase = 'idle';
+  drive.parsed = null;
+  drive.retries = 0;
+  drive.savedCount = 0;
+  const root = document.createElement('div');
+  root.id = 'drive-root';
+  root.className = 'drive-root';
+  root.innerHTML = `
+    <div class="drive-top">
+      <span class="drive-brand">${icon('steering', 'icon icon-sm')} MODO DIREÇÃO</span>
+      <span class="drive-count" id="drive-count"></span>
+    </div>
+    <p class="drive-warning">Celular no suporte, olhos na rua. Se precisar olhar ou tocar, pare o carro.</p>
+    <button type="button" id="drive-orb" class="drive-orb" aria-label="Toque e fale o lançamento">
+      <span class="drive-orb-ring" aria-hidden="true"></span>
+      ${icon('mic')}
+      <span class="drive-orb-label">TOQUE E FALE</span>
+    </button>
+    <h2 id="drive-title" class="drive-title">Toque e fale</h2>
+    <p id="drive-sub" class="drive-sub">Um toque e o resto é falado: lançamento, resumo e confirmação.</p>
+    <p id="drive-heard" class="drive-heard" aria-live="polite"></p>
+    <button type="button" id="drive-exit" class="drive-exit">Encerrar modo direção</button>`;
+  document.body.appendChild(root);
+  document.body.classList.add('drive-active');
+  document.getElementById('drive-orb').addEventListener('click', () => {
+    if (drive.phase === 'idle') { drive.retries = 0; driveStartCycle(); }
+  });
+  document.getElementById('drive-exit').addEventListener('click', () => exitDriveMode(false));
+  driveRequestWakeLock();
+  if (!voiceSupported()) {
+    driveSetScreen('Voz não disponível', 'Use o Chrome no Android ou o Safari atualizado no iPhone, com internet e microfone liberado.');
+  }
+}
+
+function exitDriveMode(spoken) {
+  if (!drive.active) return;
+  drive.active = false;
+  drive.phase = 'idle';
+  drive.parsed = null;
+  driveStopListening();
+  if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch (error) { /* sem TTS */ } }
+  drive.speaking = false;
+  if (drive.wakeLock) {
+    try { drive.wakeLock.release(); } catch (error) { /* já liberado */ }
+    drive.wakeLock = null;
+  }
+  const root = document.getElementById('drive-root');
+  if (root) root.remove();
+  document.body.classList.remove('drive-active');
+  render();
+  if (spoken) {
+    // Aviso falado de encerramento, já fora do modo (sem escuta depois).
+    const synth = window.speechSynthesis;
+    if (synth && typeof window.SpeechSynthesisUtterance === 'function') {
+      try {
+        const utterance = new window.SpeechSynthesisUtterance('Modo direção encerrado.');
+        utterance.lang = 'pt-BR';
+        synth.speak(utterance);
+      } catch (error) { /* sem TTS */ }
+    }
+  }
+  toast(drive.savedCount ? `Modo direção encerrado. ${drive.savedCount} lançamento(s) salvo(s).` : 'Modo direção encerrado.');
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!drive.active) return;
+  if (document.visibilityState === 'visible') driveRequestWakeLock();
+});
 
 function setupVoice() {
   const fab = document.getElementById('voice-fab');
   if (fab) fab.addEventListener('click', () => startVoice(state.page === 'pessoal' ? 'familia' : ''));
+  const driveFab = document.getElementById('drive-fab');
+  if (driveFab) driveFab.addEventListener('click', enterDriveMode);
   document.addEventListener('click', event => {
     const trigger = event.target.closest('[data-voice-start]');
     if (trigger) { event.preventDefault(); startVoice(trigger.dataset.voiceStart || ''); }
   });
 }
 setupVoice();
-window.TriadeVoice = { parseVoiceCommand, parseVoiceConfirmCommand, startVoice, voiceSupported, setConfirmTimeoutMs: ms => { voiceConfirmTimeoutMs = ms; } };
+window.TriadeVoice = { parseVoiceCommand, parseVoiceConfirmCommand, startVoice, voiceSupported, enterDriveMode, exitDriveMode, driveState: () => ({ active: drive.active, phase: drive.phase, speaking: drive.speaking, savedCount: drive.savedCount, hasWakeLock: Boolean(drive.wakeLock) }), setConfirmTimeoutMs: ms => { voiceConfirmTimeoutMs = ms; } };

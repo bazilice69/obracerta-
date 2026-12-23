@@ -1,4 +1,4 @@
-/* Tríade Obras — service worker v10.
+/* Tríade Obras — service worker v11.
    Estratégia de atualização (corrigida após a v8 não chegar ao celular):
    - NETWORK-FIRST para navegação, index.html, app.js e styles.css:
      com internet, sempre busca a versão mais nova no servidor
@@ -11,7 +11,7 @@
      página recarrega uma única vez ao perceber a troca (app.js),
      ou mostra o aviso "Nova versão disponível" se houver um
      lançamento aberto. */
-const CACHE_NAME = 'triade-obras-v10';
+const CACHE_NAME = 'triade-obras-v11';
 const APP_SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 const CORE_FILES = ['/', '/index.html', '/app.js', '/styles.css'];
 
