@@ -43,3 +43,7 @@ A marca fictícia **Tríade Obras** e seu monograma foram desenhados de forma or
 - A agenda permite baixar compromissos em `.ics` para adicionar ao Calendário do iPhone e abrir a rota da obra no Apple Maps.
 - O lançamento de compra permite fotografar um comprovante diretamente pela câmera do iPhone. Na demonstração, o arquivo fica salvo no navegador.
 - A exportação de relatórios usa planilhas XML formatadas e compatíveis com Microsoft Excel, com cabeçalho, largura de colunas e identidade visual.
+
+## Identidade visual
+
+Design system próprio em grafite e vermelho contido sobre neutros quentes, iconografia SVG de traço fino (sem emojis), tipografia do sistema e layout responsivo pensado primeiro para o celular. Sem dependências externas: funciona offline como PWA.
