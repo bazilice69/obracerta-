@@ -1,6 +1,6 @@
 /* Versão do aplicativo exibida no login e no menu (conferir no aparelho
    se a atualização chegou). Subir junto com o CACHE_NAME do sw.js. */
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 
 const initialData = {
   projects: [
@@ -383,7 +383,7 @@ function personalPage() {
   </section>
 
   <article class="card family-year-card"><div class="card-title-row"><div><h2>Próximos 12 meses</h2><p>Saldo previsto mês a mês, um ano inteiro enxergado de uma vez. Toque em um mês para abrir o planejamento dele.</p></div></div>
-    <div class="year-chart" role="group" aria-label="Gráfico do saldo previsto mês a mês">${(() => { const balances = yearMonths.map(key => monthSummary(key).plannedBalance); const maxAbs = Math.max(...balances.map(value => Math.abs(value)), 1); return yearMonths.map((key, index) => { const balance = balances[index]; const height = Math.max(6, Math.round(Math.abs(balance) / maxAbs * 100)); return `<button class="year-bar ${key === monthKey ? 'active' : ''} ${balance < 0 ? 'negative' : ''}" data-family-action="go-month" data-month="${key}" title="${monthLabel(key)}: ${currency(balance)}"><span class="year-bar-value">${balance < 0 ? currency(balance) : ''}</span><span class="year-bar-track"><i style="height:${height}%"></i></span><span class="year-bar-label">${monthShortLabel(key)}</span></button>`; }).join(''); })()}</div>
+    <div class="year-chart" role="group" aria-label="Gráfico do saldo previsto mês a mês">${(() => { const balances = yearMonths.map(key => monthSummary(key).plannedBalance); const maxAbs = Math.max(...balances.map(value => Math.abs(value)), 1); return yearMonths.map((key, index) => { const balance = balances[index]; const height = Math.max(6, Math.round(Math.abs(balance) / maxAbs * 100)); return `<button class="year-bar ${key === monthKey ? 'active' : ''} ${balance < 0 ? 'negative' : ''}" data-family-action="go-month" data-month="${key}" title="${monthLabel(key)}: ${currency(balance)}"><span class="year-bar-value">${balance < 0 ? '-' + Math.abs(Math.round(balance)).toLocaleString('pt-BR') : ''}</span><span class="year-bar-track"><i style="height:${height}%"></i></span><span class="year-bar-label">${monthShortLabel(key).replace('/', '<span class="year-bar-year">/')}</span></span></button>`; }).join(''); })()}</div>
     <div class="family-year-grid">${yearMonths.map(key => { const item = monthSummary(key); return `<button class="family-year-month ${key === monthKey ? 'active' : ''} ${item.plannedBalance < 0 ? 'negative' : ''}" data-family-action="go-month" data-month="${key}"><span>${monthShortLabel(key)}</span><b>${currency(item.plannedBalance)}</b><small>entra ${currency(item.incomeExpected)} · sai ${currency(item.commitmentExpected)}</small></button>`; }).join('')}</div>
   </article>
 

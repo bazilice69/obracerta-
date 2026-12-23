@@ -60,7 +60,7 @@ Se a escuta automática do comando não for liberada no aparelho, a tela de conf
 
 ## Atualizações e versão
 
-A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v9**) — é assim que se confere se a atualização chegou ao aparelho.
+A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v10**) — é assim que se confere se a atualização chegou ao aparelho.
 
 O service worker busca os arquivos principais (página, `app.js`, `styles.css`) primeiro na rede e só usa a cópia guardada quando está offline. Ao abrir o app, voltar para ele ou recuperar a internet, ele verifica se há versão nova; quando ela assume, a página recarrega uma única vez sozinha. Se houver um lançamento aberto na tela, nada é interrompido: aparece o aviso **"Nova versão disponível"** e a atualização entra ao tocar nele. Os dados salvos no aparelho não são apagados na atualização.
 
