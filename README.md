@@ -1,6 +1,6 @@
 # Tríade Obras
 
-Protótipo funcional de alta fidelidade para gestão de obras, orçamento técnico e controle financeiro pessoal separado.
+Protótipo funcional de alta fidelidade para gestão de obras, orçamento técnico e planejamento financeiro familiar separado.
 
 ## Como abrir
 
@@ -11,7 +11,7 @@ O protótipo é estático. Abra `index.html` em um navegador ou publique os arqu
 | Perfil | E-mail | Senha | Acesso |
 | --- | --- | --- | --- |
 | Cleber Martins | `cleber@triadeobras.com` | `123456` | Todos os módulos profissionais, calculadora de obra e área pessoal do casal. |
-| Amanda Martins | `amanda@triadeobras.com` | `123456` | Somente gastos pessoais mensais. Não recebe menu, dados ou relatórios de obras. |
+| Amanda Martins | `amanda@triadeobras.com` | `123456` | Somente o planejamento financeiro da família. Não recebe menu, dados ou relatórios de obras. |
 
 ## Funcionalidades demonstráveis
 
@@ -21,14 +21,17 @@ O protótipo é estático. Abra `index.html` em um navegador ou publique os arqu
 - Calculadora de orçamento de engenharia: quantidade, material, mão de obra, equipamento/frete, outros custos, indiretos, impostos e margem.
 - Relatórios com gráficos de categoria, evolução mensal e orçamento versus gasto por obra.
 - Exportação detalhada de despesas e resumo financeiro em CSV compatível com Microsoft Excel.
-- Financeiro pessoal separado do profissional, com filtro por pessoa.
-- Cadastro de gasto pessoal pelo perfil de Amanda ou Cleber.
+- Planejamento financeiro da família separado do profissional: receitas por fonte e pessoa (previstas e recebidas), compromissos recorrentes mensais com categorias pré-cadastradas (dízimo/ofertas, água, energia, aluguel, mercado, metas/investimento, combustível, convênios, lazer, farmácia, reserva de emergência), valor do mês editável e marcação de pago.
+- Saldo previsto do mês em destaque, com alerta quando os compromissos superam as receitas previstas; previsto × realizado por categoria e visão resumida dos 12 meses do ano.
+- Mês/ano reais e navegáveis, meta mensal editável, percentuais de orçamento editáveis (essenciais/igreja/reserva/metas/lazer/outras, como sugestão adaptável) e editar/excluir lançamentos pessoais com confirmação.
+- Reserva de emergência (meta de meses das despesas essenciais, progresso e previsão), metas com aporte mensal calculado, dívidas ordenadas pelos juros e despesas periódicas provisionadas mês a mês (IPVA, IPTU, seguros).
+- Dados já salvos no navegador são migrados sem apagar lançamentos existentes; texto digitado pelo usuário é escapado antes de entrar na tela.
 - Menu e controle de interface por perfil: Amanda nunca vê módulos profissionais.
 - Persistência local no navegador via `localStorage`, adequada apenas à demonstração.
 
 ## Limites deste protótipo
 
-Login, permissões e persistência são simulados no navegador. A versão real deve usar backend, banco de dados, autenticação segura e regras de autorização no servidor para impedir acesso indevido mesmo por URL direta.
+Login, permissões e persistência são simulados no navegador: os dados ficam no `localStorage` de cada aparelho, sem sincronização entre os celulares do casal e sem backend. A versão real deve usar backend, banco de dados, autenticação segura e regras de autorização no servidor para impedir acesso indevido mesmo por URL direta.
 
 ## Marca
 

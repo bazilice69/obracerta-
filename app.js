@@ -49,10 +49,520 @@ const state = {
 };
 
 const root = document.getElementById('page-root');
-const pageLabels = { dashboard: 'Visão geral', obras: 'Minhas obras', agenda: 'Agenda inteligente', orcamentos: 'Orçamentos', despesas: 'Despesas', calculadora: 'Calculadora de engenharia', pessoal: 'Financeiro pessoal', relatorios: 'Relatórios', configuracoes: 'Configurações' };
+const pageLabels = { dashboard: 'Visão geral', obras: 'Minhas obras', agenda: 'Agenda inteligente', orcamentos: 'Orçamentos', despesas: 'Despesas', calculadora: 'Calculadora de engenharia', pessoal: 'Planejamento da família', relatorios: 'Relatórios', configuracoes: 'Configurações' };
 const currency = value => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const projectById = id => state.data.projects.find(project => project.id === Number(id));
 const save = () => localStorage.setItem('triade-data', JSON.stringify(state.data));
+
+/* ===== Planejamento financeiro familiar (Fase 1 + Fase 2) =====
+   Receitas, compromissos recorrentes, saldo previsto, previsto x realizado,
+   visão do ano, percentuais editáveis, reserva, metas, dívidas e
+   provisionamentos. Dados separados dos módulos profissionais. */
+const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+const FAMILY_GROUPS = [
+  { key: 'essenciais', label: 'Despesas essenciais' },
+  { key: 'igreja', label: 'Igreja / contribuições' },
+  { key: 'reserva', label: 'Reserva financeira' },
+  { key: 'metas', label: 'Objetivos e investimentos' },
+  { key: 'lazer', label: 'Lazer familiar' },
+  { key: 'outras', label: 'Outras despesas' },
+];
+const FAMILY_CATEGORIES = [
+  { name: 'Dízimo/Ofertas', group: 'igreja' },
+  { name: 'Água', group: 'essenciais' },
+  { name: 'Energia', group: 'essenciais' },
+  { name: 'Aluguel', group: 'essenciais' },
+  { name: 'Mercado', group: 'essenciais' },
+  { name: 'Combustível', group: 'essenciais' },
+  { name: 'Convênio dental', group: 'essenciais' },
+  { name: 'Convênio médico', group: 'essenciais' },
+  { name: 'Farmácia', group: 'essenciais' },
+  { name: 'Metas/Investimento', group: 'metas' },
+  { name: 'Reserva de emergência', group: 'reserva' },
+  { name: 'Lazer', group: 'lazer' },
+  { name: 'Assinaturas', group: 'outras' },
+  { name: 'Outros', group: 'outras' },
+];
+const LEGACY_CATEGORY_MAP = { 'Alimentação': 'Mercado', 'Moradia': 'Aluguel', 'Transporte': 'Combustível', 'Saúde': 'Farmácia' };
+const INCOME_SOURCES = ['Salário', 'Comissão de vendas', 'Vendas', 'Outras rendas'];
+const MONTH_NAMES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MONTH_SHORT_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+function monthKeyOf(date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; }
+function parseMonthKey(monthKey) { const [year, month] = String(monthKey).split('-').map(Number); return { year, month }; }
+function addMonths(monthKey, amount) { const { year, month } = parseMonthKey(monthKey); const date = new Date(year, month - 1 + amount, 1); return monthKeyOf(date); }
+function monthLabel(monthKey) { const { year, month } = parseMonthKey(monthKey); return `${MONTH_NAMES_PT[month - 1]} de ${year}`; }
+function monthShortLabel(monthKey) { const { year, month } = parseMonthKey(monthKey); return `${MONTH_SHORT_PT[month - 1]}/${String(year).slice(2)}`; }
+function todayISO() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; }
+function dateLabelFromISO(iso) { if (!iso) return ''; const [year, month, day] = iso.split('-'); return `${day} ${MONTH_SHORT_PT[Number(month) - 1]} ${year}`; }
+function parseLegacyDate(text) {
+  const match = String(text || '').match(/(\d{1,2})\s+([a-zç]{3})\s+(\d{4})/i);
+  if (!match) return null;
+  const monthIndex = MONTH_SHORT_PT.indexOf(match[2].toLowerCase());
+  if (monthIndex < 0) return null;
+  return `${match[3]}-${String(monthIndex + 1).padStart(2, '0')}-${String(match[1]).padStart(2, '0')}`;
+}
+function parseAmount(value) { const text = String(value ?? '').trim(); const normalized = text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text; const number = Number(normalized); return Number.isFinite(number) ? number : 0; }
+function categoryGroup(category) {
+  const normalized = LEGACY_CATEGORY_MAP[category] || category;
+  return (FAMILY_CATEGORIES.find(item => item.name === normalized) || { group: 'outras' }).group;
+}
+function familyData() { return state.data.family; }
+
+function defaultFamilyData(withDemoValues) {
+  const demoAmounts = { 'Dízimo/Ofertas': 450, 'Água': 90, 'Energia': 180, 'Aluguel': 1200, 'Mercado': 1100, 'Combustível': 400, 'Convênio dental': 90, 'Convênio médico': 350, 'Farmácia': 150, 'Metas/Investimento': 400, 'Reserva de emergência': 400, 'Lazer': 300, 'Assinaturas': 80, 'Outros': 100 };
+  const dueDays = { 'Dízimo/Ofertas': 10, 'Água': 15, 'Energia': 20, 'Aluguel': 5, 'Mercado': 10, 'Combustível': 10, 'Convênio dental': 12, 'Convênio médico': 12, 'Farmácia': 10, 'Metas/Investimento': 10, 'Reserva de emergência': 10, 'Lazer': 15, 'Assinaturas': 8, 'Outros': 15 };
+  const currentMonth = monthKeyOf(new Date());
+  return {
+    version: 2,
+    monthlyGoal: 4200,
+    percentages: { essenciais: 50, igreja: 10, reserva: 10, metas: 10, lazer: 10, outras: 10 },
+    incomes: withDemoValues ? [
+      { id: 9001, person: 'Cleber', source: 'Salário', description: 'Salário (exemplo editável)', monthKey: currentMonth, expected: 3500, received: 0 },
+      { id: 9002, person: 'Cleber', source: 'Comissão de vendas', description: 'Comissão (exemplo editável)', monthKey: currentMonth, expected: 1000, received: 0 },
+      { id: 9003, person: 'Amanda', source: 'Salário', description: 'Salário (exemplo editável)', monthKey: currentMonth, expected: 2200, received: 0 },
+    ] : [],
+    commitments: FAMILY_CATEGORIES.map((category, index) => ({
+      id: 9100 + index, name: category.name, category: category.name, person: 'Família',
+      dueDay: dueDays[category.name] || 10, defaultAmount: withDemoValues ? (demoAmounts[category.name] || 0) : 0,
+      active: true, startMonthKey: currentMonth,
+    })),
+    commitmentMonths: {},
+    reserve: { current: 0, monthsTarget: 6, monthly: withDemoValues ? 400 : 0 },
+    goals: [],
+    debts: [],
+    periodic: [],
+  };
+}
+
+function ensureFamilyData() {
+  let changed = false;
+  if (!state.data.family || state.data.family.version !== 2) {
+    const previous = state.data.family || {};
+    const fresh = defaultFamilyData(!storedData);
+    state.data.family = { ...fresh, ...previous, version: 2 };
+    if (!Array.isArray(state.data.family.incomes)) state.data.family.incomes = fresh.incomes;
+    if (!Array.isArray(state.data.family.commitments) || !state.data.family.commitments.length) state.data.family.commitments = fresh.commitments;
+    if (!state.data.family.commitmentMonths) state.data.family.commitmentMonths = {};
+    if (!state.data.family.percentages) state.data.family.percentages = fresh.percentages;
+    if (!state.data.family.reserve) state.data.family.reserve = fresh.reserve;
+    if (!Array.isArray(state.data.family.goals)) state.data.family.goals = [];
+    if (!Array.isArray(state.data.family.debts)) state.data.family.debts = [];
+    if (!Array.isArray(state.data.family.periodic)) state.data.family.periodic = [];
+    if (!state.data.family.monthlyGoal) state.data.family.monthlyGoal = 4200;
+    changed = true;
+  }
+  (state.data.personalExpenses || []).forEach(expense => {
+    if (!expense.monthKey) {
+      const iso = expense.dateISO || parseLegacyDate(expense.date);
+      if (iso) { expense.dateISO = iso; expense.monthKey = iso.slice(0, 7); changed = true; }
+    }
+  });
+  if (changed) save();
+  if (!state.familyMonth) state.familyMonth = monthKeyOf(new Date());
+  if (!state.familyPersonFilter) state.familyPersonFilter = 'all';
+}
+
+function commitmentEntry(commitment, monthKey) {
+  const stored = (familyData().commitmentMonths[monthKey] || {})[commitment.id] || {};
+  return {
+    expected: stored.expected !== undefined ? Number(stored.expected) : Number(commitment.defaultAmount || 0),
+    paid: Boolean(stored.paid),
+    paidAmount: stored.paidAmount !== undefined ? Number(stored.paidAmount) : null,
+  };
+}
+function setCommitmentEntry(commitmentId, monthKey, patch) {
+  const family = familyData();
+  if (!family.commitmentMonths[monthKey]) family.commitmentMonths[monthKey] = {};
+  family.commitmentMonths[monthKey][commitmentId] = { ...(family.commitmentMonths[monthKey][commitmentId] || {}), ...patch };
+}
+function activeCommitments(monthKey) {
+  return familyData().commitments.filter(commitment => commitment.active !== false && (!commitment.startMonthKey || commitment.startMonthKey <= monthKey));
+}
+function monthIncomes(monthKey) { return familyData().incomes.filter(income => income.monthKey === monthKey); }
+function monthExpenses(monthKey) { return (state.data.personalExpenses || []).filter(expense => expense.monthKey === monthKey); }
+
+function monthSummary(monthKey) {
+  const incomes = monthIncomes(monthKey);
+  const commitments = activeCommitments(monthKey).map(commitment => ({ commitment, entry: commitmentEntry(commitment, monthKey) }));
+  const expenses = monthExpenses(monthKey);
+  const incomeExpected = incomes.reduce((sum, income) => sum + Number(income.expected || 0), 0);
+  const incomeReceived = incomes.reduce((sum, income) => sum + Number(income.received || 0), 0);
+  const commitmentExpected = commitments.reduce((sum, item) => sum + item.entry.expected, 0);
+  const commitmentPaid = commitments.filter(item => item.entry.paid).reduce((sum, item) => sum + (item.entry.paidAmount !== null ? item.entry.paidAmount : item.entry.expected), 0);
+  const expenseTotal = expenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  return {
+    incomes, commitments, expenses, incomeExpected, incomeReceived, commitmentExpected, commitmentPaid, expenseTotal,
+    plannedBalance: incomeExpected - commitmentExpected,
+    realizedBalance: incomeReceived - commitmentPaid - expenseTotal,
+    spentTotal: commitmentPaid + expenseTotal,
+  };
+}
+
+function categoryComparison(monthKey) {
+  const summary = monthSummary(monthKey);
+  const rows = new Map();
+  const ensure = category => {
+    const normalized = LEGACY_CATEGORY_MAP[category] || category;
+    if (!rows.has(normalized)) rows.set(normalized, { category: normalized, group: categoryGroup(normalized), expected: 0, realized: 0 });
+    return rows.get(normalized);
+  };
+  summary.commitments.forEach(({ commitment, entry }) => {
+    const row = ensure(commitment.category);
+    row.expected += entry.expected;
+    if (entry.paid) row.realized += entry.paidAmount !== null ? entry.paidAmount : entry.expected;
+  });
+  summary.expenses.forEach(expense => { ensure(expense.category).realized += Number(expense.amount || 0); });
+  return [...rows.values()].filter(row => row.expected || row.realized).sort((a, b) => b.expected - a.expected);
+}
+
+function groupComparison(monthKey) {
+  const summary = monthSummary(monthKey);
+  const base = summary.incomeExpected || familyData().monthlyGoal || 0;
+  const categories = categoryComparison(monthKey);
+  return FAMILY_GROUPS.map(group => {
+    const percent = Number(familyData().percentages[group.key] || 0);
+    const realized = categories.filter(row => row.group === group.key).reduce((sum, row) => sum + row.realized, 0);
+    const expected = categories.filter(row => row.group === group.key).reduce((sum, row) => sum + row.expected, 0);
+    return { ...group, percent, suggested: base * percent / 100, expected, realized };
+  });
+}
+
+function personOptions(selected, includeFamily) {
+  const people = includeFamily ? ['Família', 'Cleber', 'Amanda'] : ['Cleber', 'Amanda'];
+  const allowed = state.user.role === 'personal' ? people.filter(person => person !== 'Cleber') : people;
+  return allowed.map(person => `<option ${person === selected ? 'selected' : ''}>${person}</option>`).join('');
+}
+function categoryOptions(selected) {
+  return FAMILY_CATEGORIES.map(category => `<option ${category.name === selected ? 'selected' : ''}>${category.name}</option>`).join('');
+}
+function progressBar(value, total, danger) {
+  const percent = total > 0 ? Math.min(100, Math.max(0, value / total * 100)) : 0;
+  return `<div class="family-progress"><i class="${danger ? 'danger' : ''}" style="width:${percent}%"></i></div>`;
+}
+
+function personalPage() {
+  ensureFamilyData();
+  const monthKey = state.familyMonth;
+  const summary = monthSummary(monthKey);
+  const family = familyData();
+  const isAdmin = state.user.role === 'admin';
+  const negative = summary.plannedBalance < 0;
+  const goalPercent = family.monthlyGoal > 0 ? Math.round(summary.spentTotal / family.monthlyGoal * 100) : 0;
+  const visibleExpenses = summary.expenses.filter(expense => state.familyPersonFilter === 'all' || expense.person === state.familyPersonFilter);
+  const year = parseMonthKey(monthKey).year;
+  const yearMonths = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
+  const essentialExpected = categoryComparison(monthKey).filter(row => row.group === 'essenciais').reduce((sum, row) => sum + row.expected, 0);
+  const reserveTarget = essentialExpected * Number(family.reserve.monthsTarget || 6);
+  const reserveRemaining = Math.max(0, reserveTarget - Number(family.reserve.current || 0));
+  const reserveMonths = family.reserve.monthly > 0 ? Math.ceil(reserveRemaining / family.reserve.monthly) : null;
+  const sortedDebts = [...family.debts].sort((a, b) => Number(b.rate || 0) - Number(a.rate || 0));
+  const periodicMonthly = family.periodic.reduce((sum, item) => sum + Number(item.amount || 0) / 12, 0);
+
+  return `<section class="personal-banner"><div><span class="eyebrow eyebrow-light">ÁREA PARTICULAR DO CASAL</span><h1>Planejamento financeiro da família</h1><p>Receitas, compromissos e saldo previsto do mês — separados das contas e obras da empresa. “Antes de construir, é necessário calcular” (Lucas 14:28).</p></div><span class="personal-badge">🔒 Dados pessoais</span></section>
+
+  <section class="family-month-bar">
+    <button class="secondary-button" data-family-action="prev-month" aria-label="Mês anterior">‹</button>
+    <div><h2>${monthLabel(monthKey)}</h2><small>${monthKey === monthKeyOf(new Date()) ? 'Mês atual' : 'Navegando no planejamento'}</small></div>
+    <button class="secondary-button" data-family-action="next-month" aria-label="Próximo mês">›</button>
+    <button class="secondary-button" data-family-action="this-month">Hoje</button>
+    <span class="family-month-spacer"></span>
+    <button class="primary-button small-primary" data-family-action="new-income">+ Receita</button>
+    <button class="primary-button small-primary" data-family-action="new-commitment">+ Compromisso</button>
+    <button class="secondary-button" data-family-action="new-expense">+ Gasto avulso</button>
+    <button class="secondary-button" data-family-action="plan-settings">Ajustes do plano</button>
+    ${isAdmin ? '<button class="secondary-button" data-action="manage-family">Acesso da Amanda</button>' : ''}
+  </section>
+
+  ${negative ? `<section class="family-alert" role="alert"><b>⚠ Saldo previsto negativo em ${monthLabel(monthKey)}: ${currency(summary.plannedBalance)}</b><span>Os compromissos previstos superam as receitas previstas em ${currency(Math.abs(summary.plannedBalance))}. Ajuste valores, prazos ou receitas antes do mês apertar.</span></section>` : ''}
+
+  <section class="metrics-grid personal-metrics">
+    <article class="metric-card family-balance-card ${negative ? 'negative' : 'positive'}"><div class="metric-top"><span>SALDO PREVISTO DO MÊS</span><span class="metric-icon ${negative ? 'red' : 'green'}">${negative ? '!' : '✓'}</span></div><strong>${currency(summary.plannedBalance)}</strong><small>Receitas previstas − compromissos previstos</small><small>Realizado até agora: <b>${currency(summary.realizedBalance)}</b></small></article>
+    <article class="metric-card"><div class="metric-top"><span>RECEITAS</span><span class="metric-icon green">↗</span></div><strong>${currency(summary.incomeExpected)}</strong><small>Previsto no mês</small><small>Recebido: <b>${currency(summary.incomeReceived)}</b></small></article>
+    <article class="metric-card"><div class="metric-top"><span>COMPROMISSOS</span><span class="metric-icon red">↙</span></div><strong>${currency(summary.commitmentExpected)}</strong><small>Previsto no mês</small><small>Pago: <b>${currency(summary.commitmentPaid)}</b> · Avulsos: <b>${currency(summary.expenseTotal)}</b></small></article>
+    <article class="metric-card"><div class="metric-top"><span>META MENSAL DE GASTOS</span><span class="metric-icon">◎</span></div><strong>${currency(family.monthlyGoal)}</strong><small>${currency(summary.spentTotal)} gastos (${goalPercent}% da meta) · <button class="family-inline-link" data-family-action="plan-settings">editar meta</button></small>${progressBar(summary.spentTotal, family.monthlyGoal, summary.spentTotal > family.monthlyGoal)}</article>
+  </section>
+
+  <section class="split-2 family-split">
+    <article class="card"><div class="card-title-row"><div><h2>Receitas do mês</h2><p>Por fonte e pessoa: previsto e recebido.</p></div><button class="secondary-button" data-family-action="new-income">+ Receita</button></div>
+      ${summary.incomes.length ? `<div class="family-list">${summary.incomes.map(income => `<div class="family-row"><div class="family-row-main"><b>${esc(income.description || income.source)}</b><small>${esc(income.source)} · ${esc(income.person)}</small></div><div class="family-row-values"><b class="amount-positive">${currency(income.expected)}</b><small>${Number(income.received) > 0 ? `recebido ${currency(income.received)}` : 'a receber'}</small></div><div class="family-row-actions"><button class="secondary-button family-mini" data-family-action="toggle-income" data-id="${income.id}" title="Marcar recebida / desfazer">${Number(income.received) > 0 ? '↩' : '✓ Recebi'}</button><button class="secondary-button family-mini" data-family-action="edit-income" data-id="${income.id}">Editar</button><button class="secondary-button family-mini danger" data-family-action="delete-income" data-id="${income.id}">Excluir</button></div></div>`).join('')}</div>` : '<div class="page-empty"><b>Nenhuma receita prevista neste mês.</b>Cadastre salário, comissão, vendas e outras rendas.</div>'}
+    </article>
+
+    <article class="card"><div class="card-title-row"><div><h2>Compromissos do mês</h2><p>Recorrentes todo mês. Ajuste o valor deste mês sem mudar os próximos.</p></div><button class="secondary-button" data-family-action="new-commitment">+ Novo</button></div>
+      ${summary.commitments.length ? `<div class="family-list">${summary.commitments.map(({ commitment, entry }) => `<div class="family-row ${entry.paid ? 'is-paid' : ''}"><div class="family-row-main"><b>${esc(commitment.name)}</b><small>${esc(commitment.category)} · vence dia ${commitment.dueDay} · ${esc(commitment.person || 'Família')}</small></div><div class="family-row-values"><b>${currency(entry.expected)}</b><small>${entry.paid ? `pago ${currency(entry.paidAmount !== null ? entry.paidAmount : entry.expected)}` : 'previsto'}</small></div><div class="family-row-actions"><button class="secondary-button family-mini" data-family-action="toggle-commitment" data-id="${commitment.id}">${entry.paid ? '↩ Desfazer' : '✓ Pagar'}</button><button class="secondary-button family-mini" data-family-action="month-value" data-id="${commitment.id}">Valor do mês</button><button class="secondary-button family-mini" data-family-action="edit-commitment" data-id="${commitment.id}">Editar</button><button class="secondary-button family-mini danger" data-family-action="delete-commitment" data-id="${commitment.id}">Excluir</button></div></div>`).join('')}</div>` : '<div class="page-empty"><b>Nenhum compromisso ativo neste mês.</b>Adicione os compromissos recorrentes da família.</div>'}
+    </article>
+  </section>
+
+  <section class="split-2 family-split">
+    <article class="card"><div class="card-title-row"><div><h2>Previsto × realizado por categoria</h2><p>Realizado = compromissos pagos + gastos avulsos da categoria.</p></div></div>
+      ${categoryComparison(monthKey).length ? `<div class="family-compare">${categoryComparison(monthKey).map(row => `<div class="family-compare-row"><div class="family-compare-head"><span>${esc(row.category)}</span><b>${currency(row.realized)} <small>de ${currency(row.expected)}</small></b></div>${progressBar(row.realized, row.expected, row.expected > 0 && row.realized > row.expected)}</div>`).join('')}</div>` : '<div class="page-empty">Sem categorias com valores neste mês.</div>'}
+    </article>
+
+    <article class="card"><div class="card-title-row"><div><h2>Orçamento por percentuais</h2><p>Sugestão do planejamento (editável, não é regra): percentual sobre as receitas previstas.</p></div><button class="secondary-button" data-family-action="plan-settings">Editar %</button></div>
+      <div class="family-compare">${groupComparison(monthKey).map(group => `<div class="family-compare-row"><div class="family-compare-head"><span>${group.label} <small>(${group.percent}%)</small></span><b>${currency(group.realized)} <small>sugerido ${currency(group.suggested)}</small></b></div>${progressBar(group.realized, group.suggested, group.suggested > 0 && group.realized > group.suggested)}</div>`).join('')}</div>
+    </article>
+  </section>
+
+  <article class="card family-year-card"><div class="card-title-row"><div><h2>Visão do ano de ${year}</h2><p>Saldo previsto de cada mês. Toque em um mês para abrir o planejamento dele.</p></div></div>
+    <div class="family-year-grid">${yearMonths.map(key => { const item = monthSummary(key); return `<button class="family-year-month ${key === monthKey ? 'active' : ''} ${item.plannedBalance < 0 ? 'negative' : ''}" data-family-action="go-month" data-month="${key}"><span>${monthShortLabel(key)}</span><b>${currency(item.plannedBalance)}</b><small>entra ${currency(item.incomeExpected)} · sai ${currency(item.commitmentExpected)}</small></button>`; }).join('')}</div>
+  </article>
+
+  <section class="page-heading compact-heading"><div><h2>Gastos avulsos de ${monthLabel(monthKey)}</h2><p>Lançamentos fora dos compromissos recorrentes.</p></div><div class="button-row"><button class="primary-button small-primary" data-family-action="new-expense">+ Registrar gasto</button></div></section>
+  <section class="filters"><select id="personal-person-filter" class="select-field"><option value="all" ${state.familyPersonFilter === 'all' ? 'selected' : ''}>Quem gastou: todos</option><option value="Cleber" ${state.familyPersonFilter === 'Cleber' ? 'selected' : ''}>Somente Cleber</option><option value="Amanda" ${state.familyPersonFilter === 'Amanda' ? 'selected' : ''}>Somente Amanda</option></select></section>
+  <article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>DATA</th><th>DESCRIÇÃO</th><th>LANÇADO POR</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th><th>AÇÕES</th></tr></thead><tbody id="personal-table-body">${personalRows(visibleExpenses)}</tbody></table></div>${visibleExpenses.length ? '' : '<div class="page-empty">Nenhum gasto avulso neste mês com esse filtro.</div>'}</article>
+
+  <section class="page-heading compact-heading"><div><h2>Reserva, metas e dívidas</h2><p>Preparação para imprevistos e objetivos da família, sem pressa e sem dívida cara.</p></div></section>
+  <section class="family-phase2-grid">
+    <article class="card"><div class="card-title-row"><div><h2>Reserva de emergência</h2><p>Meta de ${family.reserve.monthsTarget} meses das despesas essenciais previstas (${currency(essentialExpected)}/mês).</p></div><button class="secondary-button" data-family-action="reserve-settings">Ajustar</button></div>
+      <div class="family-big-value">${currency(family.reserve.current)} <small>de ${currency(reserveTarget)}</small></div>
+      ${progressBar(Number(family.reserve.current || 0), reserveTarget, false)}
+      <p class="family-note">${reserveRemaining <= 0 ? 'Reserva atingida. Parabéns pela fidelidade no pouco e no muito.' : family.reserve.monthly > 0 ? `Guardando ${currency(family.reserve.monthly)}/mês, faltam cerca de ${reserveMonths} ${reserveMonths === 1 ? 'mês' : 'meses'} — previsão: ${monthLabel(addMonths(monthKey, reserveMonths))}.` : 'Defina quanto guardar por mês em “Ajustar” para ver a previsão.'}</p>
+    </article>
+
+    <article class="card"><div class="card-title-row"><div><h2>Metas da família</h2><p>Objetivo, valor, prazo e aporte mensal calculado.</p></div><button class="secondary-button" data-family-action="new-goal">+ Meta</button></div>
+      ${family.goals.length ? `<div class="family-list">${family.goals.map(goal => { const remaining = Math.max(0, Number(goal.target || 0) - Number(goal.saved || 0)); const monthsLeft = goal.deadline ? Math.max(1, (parseMonthKey(goal.deadline).year - parseMonthKey(monthKey).year) * 12 + parseMonthKey(goal.deadline).month - parseMonthKey(monthKey).month) : null; const needed = monthsLeft ? remaining / monthsLeft : Number(goal.monthly || 0); return `<div class="family-row"><div class="family-row-main"><b>${esc(goal.name)}</b><small>${currency(goal.saved)} de ${currency(goal.target)}${goal.deadline ? ` · até ${monthLabel(goal.deadline)}` : ''} · aporte sugerido ${currency(needed)}/mês</small>${progressBar(Number(goal.saved || 0), Number(goal.target || 0), false)}</div><div class="family-row-actions"><button class="secondary-button family-mini" data-family-action="edit-goal" data-id="${goal.id}">Editar</button><button class="secondary-button family-mini danger" data-family-action="delete-goal" data-id="${goal.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="page-empty"><b>Nenhuma meta ainda.</b>Ex.: viagem em família, quitar dívida, trocar o carro.</div>'}
+    </article>
+
+    <article class="card"><div class="card-title-row"><div><h2>Dívidas</h2><p>Ordenadas da mais cara para a mais barata (maior juros primeiro).</p></div><button class="secondary-button" data-family-action="new-debt">+ Dívida</button></div>
+      ${sortedDebts.length ? `<div class="family-list">${sortedDebts.map((debt, index) => { const months = Number(debt.installment) > 0 ? Math.ceil(Number(debt.balance || 0) / Number(debt.installment)) : null; return `<div class="family-row"><div class="family-row-main"><b>${index + 1}. ${esc(debt.name)}</b><small>Saldo ${currency(debt.balance)} · juros ${Number(debt.rate || 0).toLocaleString('pt-BR')}%/mês · parcela ${currency(debt.installment)}${months ? ` · cerca de ${months} parcelas (sem contar juros futuros)` : ''}</small></div><div class="family-row-actions"><button class="secondary-button family-mini" data-family-action="edit-debt" data-id="${debt.id}">Editar</button><button class="secondary-button family-mini danger" data-family-action="delete-debt" data-id="${debt.id}">Excluir</button></div></div>`; }).join('')}</div>` : '<div class="page-empty"><b>Nenhuma dívida cadastrada.</b>Se houver cartão, empréstimo ou financiamento, cadastre para priorizar.</div>'}
+    </article>
+
+    <article class="card"><div class="card-title-row"><div><h2>Despesas periódicas</h2><p>IPVA, IPTU, seguros e afins provisionados mês a mês — despesa previsível não é surpresa.</p></div><button class="secondary-button" data-family-action="new-periodic">+ Periódica</button></div>
+      ${family.periodic.length ? `<div class="family-list">${family.periodic.map(item => `<div class="family-row"><div class="family-row-main"><b>${esc(item.name)}</b><small>${currency(item.amount)} por ano · vence em ${MONTH_NAMES_PT[Number(item.dueMonth || 1) - 1]} · provisionar ${currency(Number(item.amount || 0) / 12)}/mês</small></div><div class="family-row-actions"><button class="secondary-button family-mini danger" data-family-action="delete-periodic" data-id="${item.id}">Excluir</button></div></div>`).join('')}</div><p class="family-note">Total a provisionar: <b>${currency(periodicMonthly)}/mês</b>.</p>` : '<div class="page-empty"><b>Nenhuma despesa periódica.</b>Cadastre IPVA, IPTU, seguros e material escolar.</div>'}
+    </article>
+  </section>`;
+}
+
+function personalRows(expenses) {
+  return expenses.map(expense => `<tr><td>${esc(expense.dateISO ? dateLabelFromISO(expense.dateISO) : expense.date)}</td><td class="description-cell"><b>${esc(expense.description)}</b><small>Despesa particular</small></td><td><span class="person-chip ${expense.person === 'Amanda' ? 'amanda' : ''}">${expense.person === 'Amanda' ? 'AM' : 'CM'} ${esc(expense.person)}</span></td><td><span class="category-tag">${esc(expense.category)}</span></td><td>${esc(expense.payment)}</td><td class="amount-negative">− ${currency(expense.amount)}</td><td><div class="family-row-actions"><button class="secondary-button family-mini" data-family-action="edit-expense" data-id="${expense.id}">Editar</button><button class="secondary-button family-mini danger" data-family-action="delete-expense" data-id="${expense.id}">Excluir</button></div></td></tr>`).join('');
+}
+
+function familyFormModal(title, subtitle, formId, fieldsHtml, submitLabel) {
+  openModal(`<div class="modal-head"><div><h2>${title}</h2><p>${subtitle}</p></div><button class="modal-close" data-close-modal>×</button></div><form id="${formId}"><div class="form-grid">${fieldsHtml}</div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">${submitLabel}</button></div></form>`);
+  return document.getElementById(formId);
+}
+
+function incomeModal(incomeId) {
+  const income = familyData().incomes.find(item => item.id === Number(incomeId));
+  const form = familyFormModal(income ? 'Editar receita' : 'Nova receita', 'Receita prevista e recebida da família, separada das obras.', 'family-income-form', `
+    <label>Quem recebe<select name="person">${personOptions(income?.person || (state.user.role === 'personal' ? 'Amanda' : 'Cleber'), false)}</select></label>
+    <label>Fonte<select name="source">${INCOME_SOURCES.map(source => `<option ${source === income?.source ? 'selected' : ''}>${source}</option>`).join('')}</select></label>
+    <label class="full">Descrição<input name="description" value="${esc(income?.description || '')}" placeholder="Ex.: Salário, comissão do mês" required /></label>
+    <label>Mês<input name="monthKey" type="month" value="${income?.monthKey || state.familyMonth}" required /></label>
+    <label>Valor previsto (R$)<input name="expected" type="number" min="0" step="0.01" value="${income?.expected ?? ''}" required /></label>
+    <label>Valor já recebido (R$)<input name="received" type="number" min="0" step="0.01" value="${income?.received ?? 0}" /></label>
+    ${income ? '' : '<label class="family-check full"><input name="repeat" type="checkbox" /> Repetir esta receita nos próximos 11 meses (ano inteiro)</label>'}
+  `, income ? 'Salvar receita' : 'Adicionar receita');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const base = { person: data.get('person'), source: data.get('source'), description: String(data.get('description')).trim(), monthKey: data.get('monthKey'), expected: parseAmount(data.get('expected')), received: parseAmount(data.get('received')) };
+    if (income) Object.assign(income, base);
+    else {
+      const repeat = data.get('repeat') === 'on';
+      const total = repeat ? 12 : 1;
+      for (let index = 0; index < total; index += 1) {
+        familyData().incomes.push({ id: Date.now() + index, ...base, monthKey: addMonths(base.monthKey, index), received: index === 0 ? base.received : 0 });
+      }
+    }
+    state.familyMonth = base.monthKey;
+    save(); closeModal(); render(); toast('Receita salva no planejamento da família.');
+  });
+}
+
+function commitmentModal(commitmentId) {
+  const commitment = familyData().commitments.find(item => item.id === Number(commitmentId));
+  const form = familyFormModal(commitment ? 'Editar compromisso' : 'Novo compromisso recorrente', 'Ele se repete todo mês a partir do mês inicial. O valor de um mês específico pode ser ajustado em “Valor do mês”.', 'family-commitment-form', `
+    <label class="full">Nome<input name="name" value="${esc(commitment?.name || '')}" placeholder="Ex.: Aluguel, mercado, dízimo/ofertas" required /></label>
+    <label>Categoria<select name="category">${categoryOptions(commitment?.category || 'Outros')}</select></label>
+    <label>Responsável<select name="person">${personOptions(commitment?.person || 'Família', true)}</select></label>
+    <label>Valor mensal padrão (R$)<input name="defaultAmount" type="number" min="0" step="0.01" value="${commitment?.defaultAmount ?? ''}" required /></label>
+    <label>Dia de vencimento<input name="dueDay" type="number" min="1" max="31" value="${commitment?.dueDay || 10}" required /></label>
+    <label>A partir de<input name="startMonthKey" type="month" value="${commitment?.startMonthKey || state.familyMonth}" required /></label>
+    <label class="family-check"><input name="active" type="checkbox" ${commitment?.active === false ? '' : 'checked'} /> Ativo</label>
+  `, commitment ? 'Salvar compromisso' : 'Adicionar compromisso');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const values = { name: String(data.get('name')).trim(), category: data.get('category'), person: data.get('person'), defaultAmount: parseAmount(data.get('defaultAmount')), dueDay: Math.min(31, Math.max(1, Number(data.get('dueDay') || 10))), startMonthKey: data.get('startMonthKey'), active: data.get('active') === 'on' };
+    if (commitment) Object.assign(commitment, values);
+    else familyData().commitments.push({ id: Date.now(), ...values });
+    save(); closeModal(); render(); toast('Compromisso salvo no planejamento da família.');
+  });
+}
+
+function commitmentMonthModal(commitmentId) {
+  const commitment = familyData().commitments.find(item => item.id === Number(commitmentId));
+  if (!commitment) return;
+  const entry = commitmentEntry(commitment, state.familyMonth);
+  const form = familyFormModal(`Valor de ${monthLabel(state.familyMonth)}`, `${esc(commitment.name)} — este ajuste vale só para este mês, sem mudar o valor padrão dos próximos.`, 'family-month-value-form', `
+    <label>Valor previsto neste mês (R$)<input name="expected" type="number" min="0" step="0.01" value="${entry.expected}" required /></label>
+    <label>Valor pago (R$)<input name="paidAmount" type="number" min="0" step="0.01" value="${entry.paidAmount ?? entry.expected}" /></label>
+    <label class="family-check full"><input name="paid" type="checkbox" ${entry.paid ? 'checked' : ''} /> Já foi pago neste mês</label>
+  `, 'Salvar valor do mês');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const paid = data.get('paid') === 'on';
+    setCommitmentEntry(commitment.id, state.familyMonth, { expected: parseAmount(data.get('expected')), paid, paidAmount: paid ? parseAmount(data.get('paidAmount')) : null });
+    save(); closeModal(); render(); toast('Valor do mês atualizado.');
+  });
+}
+
+function personalExpenseModal(expenseId) {
+  const expense = (state.data.personalExpenses || []).find(item => item.id === Number(expenseId));
+  const defaultDate = expense?.dateISO || (state.familyMonth === monthKeyOf(new Date()) ? todayISO() : `${state.familyMonth}-01`);
+  const form = familyFormModal(expense ? 'Editar gasto pessoal' : 'Registrar gasto pessoal', 'Este lançamento fica apenas na área financeira particular, separado das obras.', 'personal-expense-form', `
+    <label>Valor do gasto (R$)<input name="amount" type="number" min="0" step="0.01" value="${expense?.amount ?? ''}" placeholder="Ex.: 150,00" required /></label>
+    <label>Categoria<select name="category">${categoryOptions(LEGACY_CATEGORY_MAP[expense?.category] || expense?.category || 'Mercado')}</select></label>
+    <label class="full">Descrição<input name="description" value="${esc(expense?.description || '')}" placeholder="Ex.: Mercado, conta de água, farmácia" required /></label>
+    <label>Data<input name="dateISO" type="date" value="${defaultDate}" required /></label>
+    <label>Forma de pagamento<select name="payment">${['Pix', 'Dinheiro', 'Cartão pessoal', 'Débito automático', 'Boleto'].map(payment => `<option ${payment === expense?.payment ? 'selected' : ''}>${payment}</option>`).join('')}</select></label>
+    <label>Quem realizou<select name="person">${personOptions(expense?.person || (state.user.role === 'personal' ? 'Amanda' : 'Cleber'), false)}</select></label>
+    <div class="voice-note full"><b>🔒</b><span><b>Separação garantida:</b> nenhum gasto lançado aqui aparece no financeiro das obras.</span></div>
+  `, expense ? 'Salvar gasto' : 'Salvar gasto pessoal');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const dateISO = data.get('dateISO');
+    const values = { person: data.get('person'), amount: parseAmount(data.get('amount')), category: data.get('category'), description: String(data.get('description')).trim(), payment: data.get('payment'), dateISO, date: dateLabelFromISO(dateISO), monthKey: String(dateISO).slice(0, 7) };
+    if (expense) Object.assign(expense, values);
+    else state.data.personalExpenses.unshift({ id: Date.now(), ...values });
+    state.familyMonth = values.monthKey;
+    save(); closeModal(); render(); toast('Gasto pessoal salvo separadamente.');
+  });
+}
+
+function planSettingsModal() {
+  const family = familyData();
+  const form = familyFormModal('Ajustes do plano', 'Meta mensal e percentuais sugeridos do orçamento. São sugestões editáveis para adaptar à realidade da família, não uma regra travada.', 'family-plan-form', `
+    <label class="full">Meta mensal de gastos (R$)<input name="monthlyGoal" type="number" min="0" step="0.01" value="${family.monthlyGoal}" required /></label>
+    ${FAMILY_GROUPS.map(group => `<label>${group.label} (%)<input name="pct-${group.key}" type="number" min="0" max="100" step="0.5" value="${family.percentages[group.key] ?? 0}" /></label>`).join('')}
+    <p class="family-note full">Exemplo do planejamento: essenciais 50%, igreja 10%, reserva 10%, metas 10%, lazer 10%, outras 10%. Ajuste sem culpa quando a renda não cobrir o básico.</p>
+  `, 'Salvar ajustes');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    family.monthlyGoal = parseAmount(data.get('monthlyGoal'));
+    FAMILY_GROUPS.forEach(group => { family.percentages[group.key] = Math.max(0, Number(data.get(`pct-${group.key}`) || 0)); });
+    save(); closeModal(); render(); toast('Ajustes do plano salvos.');
+  });
+}
+
+function reserveModal() {
+  const reserve = familyData().reserve;
+  const form = familyFormModal('Reserva de emergência', 'Referência comum: 3 a 6 meses das despesas essenciais guardadas, em lugar seguro e disponível.', 'family-reserve-form', `
+    <label>Valor já guardado (R$)<input name="current" type="number" min="0" step="0.01" value="${reserve.current}" required /></label>
+    <label>Guardar por mês (R$)<input name="monthly" type="number" min="0" step="0.01" value="${reserve.monthly}" required /></label>
+    <label class="full">Meta de meses de despesas essenciais<select name="monthsTarget">${[3, 4, 5, 6, 9, 12].map(months => `<option value="${months}" ${Number(reserve.monthsTarget) === months ? 'selected' : ''}>${months} meses</option>`).join('')}</select></label>
+  `, 'Salvar reserva');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    familyData().reserve = { current: parseAmount(data.get('current')), monthly: parseAmount(data.get('monthly')), monthsTarget: Number(data.get('monthsTarget')) };
+    save(); closeModal(); render(); toast('Reserva atualizada.');
+  });
+}
+
+function goalModal(goalId) {
+  const goal = familyData().goals.find(item => item.id === Number(goalId));
+  const form = familyFormModal(goal ? 'Editar meta' : 'Nova meta da família', 'Toda meta precisa de objetivo, valor e prazo. O aporte mensal é calculado para vocês.', 'family-goal-form', `
+    <label class="full">Objetivo<input name="name" value="${esc(goal?.name || '')}" placeholder="Ex.: Viagem em família" required /></label>
+    <label>Valor da meta (R$)<input name="target" type="number" min="0" step="0.01" value="${goal?.target ?? ''}" required /></label>
+    <label>Já guardado (R$)<input name="saved" type="number" min="0" step="0.01" value="${goal?.saved ?? 0}" /></label>
+    <label class="full">Prazo (mês)<input name="deadline" type="month" value="${goal?.deadline || addMonths(state.familyMonth, 12)}" /></label>
+  `, goal ? 'Salvar meta' : 'Adicionar meta');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const values = { name: String(data.get('name')).trim(), target: parseAmount(data.get('target')), saved: parseAmount(data.get('saved')), deadline: data.get('deadline') };
+    if (goal) Object.assign(goal, values);
+    else familyData().goals.push({ id: Date.now(), ...values });
+    save(); closeModal(); render(); toast('Meta salva. Guardar antes é melhor que dever depois.');
+  });
+}
+
+function debtModal(debtId) {
+  const debt = familyData().debts.find(item => item.id === Number(debtId));
+  const form = familyFormModal(debt ? 'Editar dívida' : 'Nova dívida', 'Relacione saldo, juros e parcela. A lista ordena da mais cara para a mais barata.', 'family-debt-form', `
+    <label class="full">Nome da dívida<input name="name" value="${esc(debt?.name || '')}" placeholder="Ex.: Cartão de crédito, empréstimo" required /></label>
+    <label>Saldo devedor (R$)<input name="balance" type="number" min="0" step="0.01" value="${debt?.balance ?? ''}" required /></label>
+    <label>Juros (% ao mês)<input name="rate" type="number" min="0" step="0.01" value="${debt?.rate ?? ''}" placeholder="Ex.: 8" /></label>
+    <label class="full">Parcela mensal (R$)<input name="installment" type="number" min="0" step="0.01" value="${debt?.installment ?? ''}" /></label>
+  `, debt ? 'Salvar dívida' : 'Adicionar dívida');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const values = { name: String(data.get('name')).trim(), balance: parseAmount(data.get('balance')), rate: Number(String(data.get('rate')).replace(',', '.')) || 0, installment: parseAmount(data.get('installment')) };
+    if (debt) Object.assign(debt, values);
+    else familyData().debts.push({ id: Date.now(), ...values });
+    save(); closeModal(); render(); toast('Dívida salva e priorizada pelos juros.');
+  });
+}
+
+function periodicModal() {
+  const form = familyFormModal('Nova despesa periódica', 'Despesa anual previsível provisionada mês a mês: valor anual dividido por 12.', 'family-periodic-form', `
+    <label class="full">Nome<input name="name" placeholder="Ex.: IPVA, IPTU, seguro, material escolar" required /></label>
+    <label>Valor anual (R$)<input name="amount" type="number" min="0" step="0.01" required /></label>
+    <label>Mês de vencimento<select name="dueMonth">${MONTH_NAMES_PT.map((name, index) => `<option value="${index + 1}">${name}</option>`).join('')}</select></label>
+  `, 'Adicionar despesa periódica');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    familyData().periodic.push({ id: Date.now(), name: String(data.get('name')).trim(), amount: parseAmount(data.get('amount')), dueMonth: Number(data.get('dueMonth')) });
+    save(); closeModal(); render(); toast('Despesa periódica provisionada no plano.');
+  });
+}
+
+function confirmDelete(message, action) {
+  if (window.confirm(message)) { action(); save(); render(); toast('Excluído do planejamento da família.'); }
+}
+
+function bindFamilyEvents() {
+  if (state.page !== 'pessoal') return;
+  const family = familyData();
+  const on = (action, handler) => root.querySelectorAll(`[data-family-action="${action}"]`).forEach(button => button.addEventListener('click', () => handler(button)));
+  on('prev-month', () => { state.familyMonth = addMonths(state.familyMonth, -1); render(); });
+  on('next-month', () => { state.familyMonth = addMonths(state.familyMonth, 1); render(); });
+  on('this-month', () => { state.familyMonth = monthKeyOf(new Date()); render(); });
+  on('go-month', button => { state.familyMonth = button.dataset.month; render(); });
+  on('new-income', () => incomeModal());
+  on('edit-income', button => incomeModal(button.dataset.id));
+  on('delete-income', button => confirmDelete('Excluir esta receita do planejamento?', () => { family.incomes = family.incomes.filter(item => item.id !== Number(button.dataset.id)); }));
+  on('toggle-income', button => {
+    const income = family.incomes.find(item => item.id === Number(button.dataset.id));
+    if (income) { income.received = Number(income.received) > 0 ? 0 : Number(income.expected || 0); save(); render(); }
+  });
+  on('new-commitment', () => commitmentModal());
+  on('edit-commitment', button => commitmentModal(button.dataset.id));
+  on('delete-commitment', button => confirmDelete('Excluir este compromisso recorrente de todos os meses?', () => { family.commitments = family.commitments.filter(item => item.id !== Number(button.dataset.id)); }));
+  on('month-value', button => commitmentMonthModal(button.dataset.id));
+  on('toggle-commitment', button => {
+    const commitment = family.commitments.find(item => item.id === Number(button.dataset.id));
+    if (!commitment) return;
+    const entry = commitmentEntry(commitment, state.familyMonth);
+    setCommitmentEntry(commitment.id, state.familyMonth, entry.paid ? { paid: false, paidAmount: null } : { paid: true, paidAmount: entry.expected });
+    save(); render(); toast(entry.paid ? 'Pagamento desfeito neste mês.' : 'Compromisso marcado como pago.');
+  });
+  on('new-expense', () => personalExpenseModal());
+  on('edit-expense', button => personalExpenseModal(button.dataset.id));
+  on('delete-expense', button => confirmDelete('Excluir este gasto pessoal?', () => { state.data.personalExpenses = state.data.personalExpenses.filter(item => item.id !== Number(button.dataset.id)); }));
+  on('plan-settings', () => planSettingsModal());
+  on('reserve-settings', () => reserveModal());
+  on('new-goal', () => goalModal());
+  on('edit-goal', button => goalModal(button.dataset.id));
+  on('delete-goal', button => confirmDelete('Excluir esta meta?', () => { family.goals = family.goals.filter(item => item.id !== Number(button.dataset.id)); }));
+  on('new-debt', () => debtModal());
+  on('edit-debt', button => debtModal(button.dataset.id));
+  on('delete-debt', button => confirmDelete('Excluir esta dívida da lista?', () => { family.debts = family.debts.filter(item => item.id !== Number(button.dataset.id)); }));
+  on('new-periodic', () => periodicModal());
+  on('delete-periodic', button => confirmDelete('Excluir esta despesa periódica?', () => { family.periodic = family.periodic.filter(item => item.id !== Number(button.dataset.id)); }));
+  const personFilter = document.getElementById('personal-person-filter');
+  if (personFilter) personFilter.addEventListener('change', event => { state.familyPersonFilter = event.target.value; render(); });
+}
+
+ensureFamilyData();
+
 
 function applyUserAccess() {
   const isAdmin = state.user.role === 'admin';
@@ -67,7 +577,7 @@ function applyUserAccess() {
        <button class="nav-item" data-page="despesas"><span>◌</span> Despesas profissionais</button>
        <button class="nav-item" data-page="relatorios"><span>▥</span> Relatórios</button>
        <button class="nav-item personal-nav" data-page="pessoal"><span>♡</span> Financeiro pessoal</button>`
-    : `<button class="nav-item" data-page="pessoal"><span>♡</span> Gastos da família</button>`;
+    : `<button class="nav-item" data-page="pessoal"><span>♡</span> Planejamento da família</button>`;
   bottom.innerHTML = isAdmin
     ? `<button class="nav-item" data-page="configuracoes"><span>⚙</span> Configurações</button><div class="help-card"><span class="help-icon">?</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div>`
     : `<div class="personal-lock"><span>🔒</span><div><b>Acesso pessoal</b><small>Você não vê dados de obras.</small></div></div><div class="help-card"><span class="help-icon">?</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div>`;
@@ -124,7 +634,7 @@ function dashboardPage() {
       <article class="metric-card"><div class="metric-top"><span>ALERTAS ATIVOS</span><span class="metric-icon red">!</span></div><strong>02</strong><small><b>Atenção</b> necessária nesta semana</small></article>
     </section>
     <section class="dashboard-grid">
-      <article class="card table-card"><div class="card-title-row"><div><h2>Obras em andamento</h2><p>Visão rápida do andamento físico e financeiro.</p></div><button class="card-link" data-go="obras">Ver todas →</button></div><div><table class="project-table"><thead><tr><th>OBRA</th><th>ORÇAMENTO</th><th>GASTO</th><th>PROGRESSO</th><th>STATUS</th></tr></thead><tbody>${recentProjects.map(project => `<tr><td><button class="table-project-button" data-project="${project.id}">${project.name}<span class="project-address">${project.address}</span></button></td><td>${currency(project.budget)}</td><td>${currency(project.spent)}</td><td><div class="mini-progress"><i style="width:${project.progress}%"></i></div><span class="progress-label">${project.progress}%</span></td><td><span class="status ${statusClass(project.status)}">${project.status}</span></td></tr>`).join('')}</tbody></table></div></article>
+      <article class="card table-card"><div class="card-title-row"><div><h2>Obras em andamento</h2><p>Visão rápida do andamento físico e financeiro.</p></div><button class="card-link" data-go="obras">Ver todas →</button></div><div><table class="project-table"><thead><tr><th>OBRA</th><th>ORÇAMENTO</th><th>GASTO</th><th>PROGRESSO</th><th>STATUS</th></tr></thead><tbody>${recentProjects.map(project => `<tr><td><button class="table-project-button" data-project="${project.id}">${esc(project.name)}<span class="project-address">${esc(project.address)}</span></button></td><td>${currency(project.budget)}</td><td>${currency(project.spent)}</td><td><div class="mini-progress"><i style="width:${project.progress}%"></i></div><span class="progress-label">${project.progress}%</span></td><td><span class="status ${statusClass(project.status)}">${project.status}</span></td></tr>`).join('')}</tbody></table></div></article>
       <aside class="card"><div class="card-title-row"><div><h2>Atenção nesta semana</h2><p>Itens que precisam de ação.</p></div></div><div class="alert-list"><div class="alert-item"><span class="alert-mark red">!</span><div class="alert-copy"><b>Reforma Sala Comercial próxima do limite</b><span>84% do orçamento já foi utilizado.</span></div></div><div class="alert-item"><span class="alert-mark">◷</span><div class="alert-copy"><b>Prazo de compra se aproxima</b><span>Solicite as esquadrias até sexta-feira.</span></div></div><div class="alert-item"><span class="alert-mark">$</span><div class="alert-copy"><b>3 comprovantes pendentes</b><span>Adicione as notas das últimas compras.</span></div></div></div></aside>
     </section>
     <article class="card chart-card"><div class="card-title-row"><div><h2>Despesas por semana</h2><p>Fluxo de gastos nas obras em junho de 2026.</p></div><button class="card-link" data-go="relatorios">Abrir relatório →</button></div><div class="chart-layout"><div class="chart-bars">${[40, 66, 45, 89, 58, 72, 52, 95, 67, 79, 50, 35].map((height, index) => `<div class="chart-bar ${index === 7 ? 'active' : ''}" style="height:${height}%"><span>${index % 2 ? '' : index + 1}</span></div>`).join('')}</div><div class="donut-wrap"><div class="donut"></div><div class="legend"><span><i></i>Material</span><span><i class="black"></i>Mão de obra</span><span><i class="gray"></i>Serviços</span><span><i class="amber"></i>Outros</span></div></div></div>
@@ -140,7 +650,7 @@ function worksPage() {
 
 function workCards(projects) {
   if (!projects.length) return '<div class="page-empty"><b>Nenhuma obra encontrada.</b>Teste outro termo ou cadastre a próxima obra.</div>';
-  return projects.map(project => `<article class="work-card"><div class="work-card-top ${project.tone}"><span class="status ${statusClass(project.status)}">${project.status}</span></div><div class="work-card-content"><h3>${project.name}</h3><p>${project.client} · ${project.address}</p><div class="work-values"><div><span>ORÇAMENTO</span><b>${currency(project.budget)}</b></div><div><span>GASTO ATUAL</span><b>${currency(project.spent)}</b></div></div><div class="work-card-bottom"><div><div class="mini-progress"><i style="width:${project.progress}%"></i></div><small>${project.progress}% concluído · prazo ${project.deadline}</small></div><button class="round-action" data-project="${project.id}" aria-label="Ver detalhes de ${project.name}">→</button></div></div></article>`).join('');
+  return projects.map(project => `<article class="work-card"><div class="work-card-top ${project.tone}"><span class="status ${statusClass(project.status)}">${project.status}</span></div><div class="work-card-content"><h3>${esc(project.name)}</h3><p>${esc(project.client)} · ${esc(project.address)}</p><div class="work-values"><div><span>ORÇAMENTO</span><b>${currency(project.budget)}</b></div><div><span>GASTO ATUAL</span><b>${currency(project.spent)}</b></div></div><div class="work-card-bottom"><div><div class="mini-progress"><i style="width:${project.progress}%"></i></div><small>${project.progress}% concluído · prazo ${project.deadline}</small></div><button class="round-action" data-project="${project.id}" aria-label="Ver detalhes de ${esc(project.name)}">→</button></div></div></article>`).join('');
 }
 
 function workDetailPage() {
@@ -148,20 +658,20 @@ function workDetailPage() {
   const projectExpenses = state.data.expenses.filter(expense => expense.projectId === project.id).slice(0, 4);
   const remaining = project.budget - project.spent;
   return `
-  <section class="work-detail-head"><button class="back-button" data-go="obras">← Voltar para obras</button><h1>${project.name}</h1><p>${project.client} · ${project.address}</p><div class="detail-tabs"><button class="active">Visão geral</button><button>Orçamento</button><button>Despesas</button><button>Documentos</button></div></section>
+  <section class="work-detail-head"><button class="back-button" data-go="obras">← Voltar para obras</button><h1>${esc(project.name)}</h1><p>${esc(project.client)} · ${esc(project.address)}</p><div class="detail-tabs"><button class="active">Visão geral</button><button>Orçamento</button><button>Despesas</button><button>Documentos</button></div></section>
   <section class="metrics-grid" style="margin-top:16px"><article class="metric-card"><div class="metric-top"><span>ORÇAMENTO CONTRATADO</span><span class="metric-icon">$</span></div><strong>${currency(project.budget)}</strong><small>Contrato atualizado em 05 jun.</small></article><article class="metric-card"><div class="metric-top"><span>GASTO ATUAL</span><span class="metric-icon red">↙</span></div><strong>${currency(project.spent)}</strong><small>${project.progress}% da execução financeira</small></article><article class="metric-card"><div class="metric-top"><span>SALDO DISPONÍVEL</span><span class="metric-icon green">✓</span></div><strong>${currency(remaining)}</strong><small>Para os próximos serviços</small></article><article class="metric-card"><div class="metric-top"><span>CONCLUSÃO FÍSICA</span><span class="metric-icon">◔</span></div><strong>${project.progress}%</strong><small>Previsão: ${project.deadline}</small></article></section>
-  <section class="split-2"><article class="card"><div class="card-title-row"><div><h2>Orçamento por categoria</h2><p>Previsto versus realizado até hoje.</p></div><button class="card-link" data-go="orcamentos">Editar orçamento</button></div><div class="budget-line"><b>Materiais<small>Revestimentos, elétrica e hidráulica</small></b><span>${currency(project.budget * .43)}</span><span>${currency(project.spent * .47)}</span><span class="status green">Dentro</span></div><div class="budget-line"><b>Mão de obra<small>Equipe, ajudantes e diária</small></b><span>${currency(project.budget * .36)}</span><span>${currency(project.spent * .34)}</span><span class="status green">Dentro</span></div><div class="budget-line"><b>Serviços e taxas<small>Fretes, caçamba e documentação</small></b><span>${currency(project.budget * .21)}</span><span>${currency(project.spent * .19)}</span><span class="status amber">Monitorar</span></div></article><article class="card"><div class="card-title-row"><div><h2>Movimentações recentes</h2><p>Últimos lançamentos desta obra.</p></div><button class="card-link" data-action="new-expense">+ Compra</button></div><div class="activity">${projectExpenses.map(expense => `<div class="activity-item"><span class="activity-dot"></span><div><b>${expense.description} · ${currency(expense.amount)}</b><small>${expense.date} · ${expense.supplier}</small></div></div>`).join('') || '<span class="project-address">Nenhuma movimentação ainda.</span>'}</div></article></section>`;
+  <section class="split-2"><article class="card"><div class="card-title-row"><div><h2>Orçamento por categoria</h2><p>Previsto versus realizado até hoje.</p></div><button class="card-link" data-go="orcamentos">Editar orçamento</button></div><div class="budget-line"><b>Materiais<small>Revestimentos, elétrica e hidráulica</small></b><span>${currency(project.budget * .43)}</span><span>${currency(project.spent * .47)}</span><span class="status green">Dentro</span></div><div class="budget-line"><b>Mão de obra<small>Equipe, ajudantes e diária</small></b><span>${currency(project.budget * .36)}</span><span>${currency(project.spent * .34)}</span><span class="status green">Dentro</span></div><div class="budget-line"><b>Serviços e taxas<small>Fretes, caçamba e documentação</small></b><span>${currency(project.budget * .21)}</span><span>${currency(project.spent * .19)}</span><span class="status amber">Monitorar</span></div></article><article class="card"><div class="card-title-row"><div><h2>Movimentações recentes</h2><p>Últimos lançamentos desta obra.</p></div><button class="card-link" data-action="new-expense">+ Compra</button></div><div class="activity">${projectExpenses.map(expense => `<div class="activity-item"><span class="activity-dot"></span><div><b>${esc(expense.description)} · ${currency(expense.amount)}</b><small>${esc(expense.date)} · ${esc(expense.supplier)}</small></div></div>`).join('') || '<span class="project-address">Nenhuma movimentação ainda.</span>'}</div></article></section>`;
 }
 
 function quotesPage() {
- return `<section class="page-heading"><div><span class="eyebrow">PROPOSTAS COMERCIAIS</span><h1>Orçamentos</h1><p>Monte propostas claras e acompanhe suas negociações.</p></div><div class="button-row"><button class="primary-button small-primary" data-action="new-quote">+ Novo orçamento</button></div></section><section class="filters"><input class="search-field" placeholder="Buscar cliente ou número" /><select class="select-field"><option>Todos os status</option><option>Aprovado</option><option>Em negociação</option></select></section><article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>NÚMERO</th><th>CLIENTE / OBRA</th><th>EMISSÃO</th><th>VALOR</th><th>SITUAÇÃO</th><th></th></tr></thead><tbody>${state.data.quotes.map(quote => `<tr><td><b>${quote.number}</b></td><td class="description-cell"><b>${quote.client}</b><small>${quote.project}</small></td><td>${quote.date}</td><td><b>${currency(quote.value)}</b></td><td><span class="status ${quote.status === 'Aprovado' ? 'green' : 'amber'}">${quote.status}</span></td><td><button class="round-action" data-action="quote-preview">→</button></td></tr>`).join('')}</tbody></table></div></article>`;
+ return `<section class="page-heading"><div><span class="eyebrow">PROPOSTAS COMERCIAIS</span><h1>Orçamentos</h1><p>Monte propostas claras e acompanhe suas negociações.</p></div><div class="button-row"><button class="primary-button small-primary" data-action="new-quote">+ Novo orçamento</button></div></section><section class="filters"><input class="search-field" placeholder="Buscar cliente ou número" /><select class="select-field"><option>Todos os status</option><option>Aprovado</option><option>Em negociação</option></select></section><article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>NÚMERO</th><th>CLIENTE / OBRA</th><th>EMISSÃO</th><th>VALOR</th><th>SITUAÇÃO</th><th></th></tr></thead><tbody>${state.data.quotes.map(quote => `<tr><td><b>${quote.number}</b></td><td class="description-cell"><b>${esc(quote.client)}</b><small>${esc(quote.project)}</small></td><td>${quote.date}</td><td><b>${currency(quote.value)}</b></td><td><span class="status ${quote.status === 'Aprovado' ? 'green' : 'amber'}">${quote.status}</span></td><td><button class="round-action" data-action="quote-preview">→</button></td></tr>`).join('')}</tbody></table></div></article>`;
 }
 
 function expensesPage() {
  const expenses = state.data.expenses;
- return `<section class="page-heading"><div><span class="eyebrow">FLUXO DE CAIXA DA OBRA</span><h1>Despesas</h1><p>Registre compras na hora e nunca mais perca um gasto.</p></div><div class="button-row"><button class="secondary-button" data-action="report">⇩ Exportar</button><button class="primary-button small-primary" data-action="new-expense">+ Registrar compra</button></div></section><section class="filters"><input class="search-field" placeholder="Buscar despesa ou fornecedor" /><select id="expense-project-filter" class="select-field"><option value="all">Todas as obras</option>${state.data.projects.map(project => `<option value="${project.id}">${project.name}</option>`).join('')}</select><select class="select-field"><option>Junho de 2026</option><option>Maio de 2026</option></select></section><article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>DATA</th><th>DESCRIÇÃO</th><th>OBRA</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody id="expense-table-body">${expenseRows(expenses)}</tbody></table></div></article>`;
+ return `<section class="page-heading"><div><span class="eyebrow">FLUXO DE CAIXA DA OBRA</span><h1>Despesas</h1><p>Registre compras na hora e nunca mais perca um gasto.</p></div><div class="button-row"><button class="secondary-button" data-action="report">⇩ Exportar</button><button class="primary-button small-primary" data-action="new-expense">+ Registrar compra</button></div></section><section class="filters"><input class="search-field" placeholder="Buscar despesa ou fornecedor" /><select id="expense-project-filter" class="select-field"><option value="all">Todas as obras</option>${state.data.projects.map(project => `<option value="${project.id}">${esc(project.name)}</option>`).join('')}</select><select class="select-field"><option>Junho de 2026</option><option>Maio de 2026</option></select></section><article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>DATA</th><th>DESCRIÇÃO</th><th>OBRA</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody id="expense-table-body">${expenseRows(expenses)}</tbody></table></div></article>`;
 }
-function expenseRows(expenses) { return expenses.map(expense => `<tr><td>${expense.date}</td><td class="description-cell"><b>${expense.description}</b><small>${expense.supplier}</small></td><td>${projectById(expense.projectId)?.name || 'Sem obra'}</td><td><span class="category-tag">${expense.category}</span></td><td>${expense.payment}</td><td class="amount-negative">− ${currency(expense.amount)}</td></tr>`).join(''); }
+function expenseRows(expenses) { return expenses.map(expense => `<tr><td>${esc(expense.date)}</td><td class="description-cell"><b>${esc(expense.description)}</b><small>${esc(expense.supplier)}</small></td><td>${projectById(expense.projectId)?.name || 'Sem obra'}</td><td><span class="category-tag">${esc(expense.category)}</span></td><td>${esc(expense.payment)}</td><td class="amount-negative">− ${currency(expense.amount)}</td></tr>`).join(''); }
 
 function agendaPage() {
   const upcoming = [...state.data.scheduleEvents].sort((a, b) => `${a.dateKey}${a.time}`.localeCompare(`${b.dateKey}${b.time}`));
@@ -170,10 +680,10 @@ function agendaPage() {
   const days = [{ key: '2026-06-16', label: 'TER', day: '16' }, { key: '2026-06-17', label: 'QUA', day: '17' }, { key: '2026-06-18', label: 'QUI', day: '18' }, { key: '2026-06-19', label: 'SEX', day: '19' }, { key: '2026-06-20', label: 'SÁB', day: '20' }];
   return `<section class="page-heading"><div><span class="eyebrow">PLANEJAMENTO OPERACIONAL</span><h1>Agenda inteligente</h1><p>Organize visitas, entregas, medições e vencimentos. O sistema sinaliza conflitos de horário.</p></div><div class="button-row"><button class="secondary-button" data-action="today-agenda">Hoje</button><button class="primary-button small-primary" data-action="new-event">+ Novo evento</button></div></section>
   <section class="agenda-summary"><article><span class="agenda-summary-icon">◷</span><div><b>${upcoming.filter(event => event.dateKey === '2026-06-16').length}</b><small>eventos hoje</small></div></article><article><span class="agenda-summary-icon red">!</span><div><b>${highPriority}</b><small>prioridades altas</small></div></article><article><span class="agenda-summary-icon green">✓</span><div><b>${pending}</b><small>pendências na agenda</small></div></article><div class="agenda-smart-note"><b>✦ Assistente de agenda</b><span>Você tem uma reunião com cliente e uma vistoria importantes nesta semana.</span></div></section>
-  <section class="agenda-calendar">${days.map(day => { const items = upcoming.filter(event => event.dateKey === day.key); return `<article class="agenda-day ${day.key === '2026-06-16' ? 'today' : ''}"><div class="agenda-day-head"><small>${day.label}</small><b>${day.day}</b>${day.key === '2026-06-16' ? '<span>HOJE</span>' : ''}</div><div class="agenda-day-events">${items.length ? items.map(event => `<button class="agenda-block ${event.priority === 'Alta' ? 'high' : ''} ${event.status === 'Concluído' ? 'done' : ''}" data-event-id="${event.id}"><time>${event.time}</time><b>${event.title}</b><small>${projectById(event.projectId)?.name || 'Geral'}</small></button>`).join('') : '<span class="agenda-empty">Sem eventos</span>'}</div></article>`; }).join('')}</section>
+  <section class="agenda-calendar">${days.map(day => { const items = upcoming.filter(event => event.dateKey === day.key); return `<article class="agenda-day ${day.key === '2026-06-16' ? 'today' : ''}"><div class="agenda-day-head"><small>${day.label}</small><b>${day.day}</b>${day.key === '2026-06-16' ? '<span>HOJE</span>' : ''}</div><div class="agenda-day-events">${items.length ? items.map(event => `<button class="agenda-block ${event.priority === 'Alta' ? 'high' : ''} ${event.status === 'Concluído' ? 'done' : ''}" data-event-id="${event.id}"><time>${event.time}</time><b>${esc(event.title)}</b><small>${projectById(event.projectId)?.name || 'Geral'}</small></button>`).join('') : '<span class="agenda-empty">Sem eventos</span>'}</div></article>`; }).join('')}</section>
   <section class="agenda-list-layout"><article class="card"><div class="card-title-row"><div><h2>Próximos compromissos</h2><p>Priorize o que precisa de confirmação.</p></div><button class="card-link" data-action="new-event">+ Adicionar</button></div><div id="agenda-list" class="agenda-list">${agendaRows(upcoming)}</div></article><aside class="card"><div class="card-title-row"><div><h2>Inteligência da agenda</h2><p>Alertas gerados pelos seus eventos.</p></div></div><div class="alert-list"><div class="alert-item"><span class="alert-mark red">!</span><div class="alert-copy"><b>Vencimento próximo</b><span>Pagamento de fornecedor em 19 jun.</span></div></div><div class="alert-item"><span class="alert-mark">◷</span><div class="alert-copy"><b>Dia com agenda intensa</b><span>Terça-feira tem visita e reunião de cliente.</span></div></div><div class="alert-item"><span class="alert-mark">✓</span><div class="alert-copy"><b>Sem conflito de horários</b><span>Os compromissos atuais não se sobrepõem.</span></div></div></div></aside></section>`;
 }
-function agendaRows(events) { return events.map(event => `<div class="agenda-row"><div class="agenda-row-date"><b>${event.time}</b><small>${event.date}</small></div><span class="event-type ${event.type.toLowerCase()}">${event.type}</span><div class="agenda-row-main"><b>${event.title}</b><small>${projectById(event.projectId)?.name || 'Geral'} · ${event.note || 'Sem observação'}</small></div><span class="status ${event.status === 'Concluído' ? 'green' : event.priority === 'Alta' ? 'red' : 'amber'}">${event.status === 'Concluído' ? 'Concluído' : event.priority}</span>${event.status !== 'Concluído' ? `<button class="round-action" data-action="complete-event" data-event-id="${event.id}" title="Concluir evento">✓</button>` : ''}</div>`).join(''); }
+function agendaRows(events) { return events.map(event => `<div class="agenda-row"><div class="agenda-row-date"><b>${event.time}</b><small>${event.date}</small></div><span class="event-type ${event.type.toLowerCase()}">${event.type}</span><div class="agenda-row-main"><b>${esc(event.title)}</b><small>${projectById(event.projectId)?.name || 'Geral'} · ${esc(event.note || 'Sem observação')}</small></div><span class="status ${event.status === 'Concluído' ? 'green' : event.priority === 'Alta' ? 'red' : 'amber'}">${event.status === 'Concluído' ? 'Concluído' : event.priority}</span>${event.status !== 'Concluído' ? `<button class="round-action" data-action="complete-event" data-event-id="${event.id}" title="Concluir evento">✓</button>` : ''}</div>`).join(''); }
 
 function reportsPage() {
  return `<section class="page-heading"><div><span class="eyebrow">INTELIGÊNCIA FINANCEIRA</span><h1>Relatórios</h1><p>Entenda os gastos, a evolução e a rentabilidade das suas obras.</p></div><div class="button-row"><button class="primary-button small-primary" data-action="report">⇩ Gerar relatório</button></div></section><section class="metrics-grid"><article class="metric-card"><div class="metric-top"><span>RECEITA CONTRATADA</span><span class="metric-icon">$</span></div><strong>R$ 135,4 mil</strong><small>Em 3 contratos ativos</small></article><article class="metric-card"><div class="metric-top"><span>GASTO REAL</span><span class="metric-icon red">↙</span></div><strong>R$ 91,9 mil</strong><small>67,9% do total contratado</small></article><article class="metric-card"><div class="metric-top"><span>MARGEM PROJETADA</span><span class="metric-icon green">↗</span></div><strong>32,1%</strong><small><b>Saudável</b> para o período</small></article><article class="metric-card"><div class="metric-top"><span>COMPRAS NO MÊS</span><span class="metric-icon">◌</span></div><strong>38</strong><small>14 lançamentos nesta semana</small></article></section><section class="split-2"><article class="card chart-card" style="margin-top:0"><div class="card-title-row"><div><h2>Evolução dos gastos</h2><p>Últimos seis meses.</p></div></div><div class="chart-bars">${[30,45,38,60,76,91].map((height, index) => `<div class="chart-bar ${index === 5 ? 'active' : ''}" style="height:${height}%"><span>${['Jan','Fev','Mar','Abr','Mai','Jun'][index]}</span></div>`).join('')}</div></article><article class="card"><div class="card-title-row"><div><h2>Relatórios disponíveis</h2><p>Gere uma visão pronta para enviar.</p></div></div><div class="alert-list"><div class="alert-item"><span class="alert-mark">▥</span><div class="alert-copy"><b>Fechamento por obra</b><span>Gastos, saldo e rentabilidade.</span></div></div><div class="alert-item"><span class="alert-mark">$</span><div class="alert-copy"><b>Despesas por categoria</b><span>Material, equipe, frete e serviços.</span></div></div><div class="alert-item"><span class="alert-mark">◫</span><div class="alert-copy"><b>Orçamentos e propostas</b><span>Acompanhamento comercial do mês.</span></div></div></div></article></section>`;
@@ -183,19 +693,6 @@ function calculatorPage() {
   return `<section class="page-heading"><div><span class="eyebrow">PRECIFICAÇÃO TÉCNICA</span><h1>Calculadora de orçamento de obra</h1><p>Transforme insumos, mão de obra, custos indiretos, impostos e margem em um preço de venda claro.</p></div><div class="button-row"><button class="secondary-button" data-action="save-calculation">Salvar composição</button><button class="primary-button small-primary" data-action="quote-from-calculation">Usar no orçamento</button></div></section>
   <section class="calculator-layout"><article class="card calculator-form"><div class="card-title-row"><div><h2>Composição do serviço</h2><p>Exemplo: execução de muro em alvenaria.</p></div></div><div class="form-grid"><label class="full">Descrição do serviço<input id="calc-description" value="Muro em alvenaria" /></label><label>Quantidade<input id="calc-quantity" type="number" value="24" min="0" step="0.01" /></label><label>Unidade<select><option>m²</option><option>m</option><option>un.</option><option>diária</option></select></label><label>Material por unidade (R$)<input id="calc-material" type="number" value="86" min="0" step="0.01" /></label><label>Mão de obra por unidade (R$)<input id="calc-labor" type="number" value="62" min="0" step="0.01" /></label><label>Equipamento / frete (R$)<input id="calc-equipment" type="number" value="390" min="0" step="0.01" /></label><label>Outros custos diretos (R$)<input id="calc-other" type="number" value="180" min="0" step="0.01" /></label><label>Custos indiretos (%)<input id="calc-indirect" type="number" value="12" min="0" step="0.01" /></label><label>Impostos (%)<input id="calc-tax" type="number" value="6" min="0" step="0.01" /></label><label>Margem de lucro (%)<input id="calc-margin" type="number" value="20" min="0" step="0.01" /></label></div><div class="voice-note"><b>⌗</b><span>Base preparada para receber composições próprias e referências de custo por região em uma próxima fase.</span></div></article><aside class="card calculation-result"><div class="card-title-row"><div><h2>Resultado da composição</h2><p>Memória de cálculo atual.</p></div></div><div id="calculation-result"></div></aside></section>`;
 }
-
-function personalPage() {
-  const total = state.data.personalExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const amandaTotal = state.data.personalExpenses.filter(expense => expense.person === 'Amanda').reduce((sum, expense) => sum + expense.amount, 0);
-  const cleberTotal = total - amandaTotal;
-  const isAdmin = state.user.role === 'admin';
-  return `<section class="personal-banner"><div><span class="eyebrow eyebrow-light">ÁREA PARTICULAR DO CASAL</span><h1>Financeiro pessoal</h1><p>Gastos da família ficam separados das contas e obras da empresa.</p></div><span class="personal-badge">🔒 Dados pessoais</span></section>
-  <section class="page-heading compact-heading"><div><h2>Resumo de junho</h2><p>${isAdmin ? 'Você pode acompanhar e filtrar os lançamentos de Cleber e Amanda.' : 'Você pode registrar seus gastos mensais, sem acesso aos dados profissionais.'}</p></div><div class="button-row"><button class="primary-button small-primary" data-action="new-personal-expense">+ Registrar gasto pessoal</button></div></section>
-  <section class="metrics-grid personal-metrics"><article class="metric-card"><div class="metric-top"><span>GASTOS DO CASAL</span><span class="metric-icon">♡</span></div><strong>${currency(total)}</strong><small>Acumulado no mês atual</small></article><article class="metric-card"><div class="metric-top"><span>LANÇADO POR CLEBER</span><span class="metric-icon">CM</span></div><strong>${currency(cleberTotal)}</strong><small>${state.data.personalExpenses.filter(item => item.person === 'Cleber').length} lançamentos pessoais</small></article><article class="metric-card"><div class="metric-top"><span>LANÇADO POR AMANDA</span><span class="metric-icon red">AM</span></div><strong>${currency(amandaTotal)}</strong><small>${state.data.personalExpenses.filter(item => item.person === 'Amanda').length} lançamentos pessoais</small></article><article class="metric-card"><div class="metric-top"><span>ORÇAMENTO MENSAL</span><span class="metric-icon green">✓</span></div><strong>${currency(4200 - total)}</strong><small>Disponível de uma meta de R$ 4.200</small></article></section>
-  <section class="filters"><select id="personal-person-filter" class="select-field"><option value="all">Quem gastou: todos</option><option value="Cleber">Somente Cleber</option><option value="Amanda">Somente Amanda</option></select><select class="select-field"><option>Junho de 2026</option><option>Maio de 2026</option></select>${isAdmin ? '<button class="secondary-button" data-action="manage-family">Gerenciar acesso da Amanda</button>' : ''}</section>
-  <article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>DATA</th><th>DESCRIÇÃO</th><th>LANÇADO POR</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody id="personal-table-body">${personalRows(state.data.personalExpenses)}</tbody></table></div></article>`;
-}
-function personalRows(expenses) { return expenses.map(expense => `<tr><td>${expense.date}</td><td class="description-cell"><b>${expense.description}</b><small>Despesa particular</small></td><td><span class="person-chip ${expense.person === 'Amanda' ? 'amanda' : ''}">${expense.person === 'Amanda' ? 'AM' : 'CM'} ${expense.person}</span></td><td><span class="category-tag">${expense.category}</span></td><td>${expense.payment}</td><td class="amount-negative">− ${currency(expense.amount)}</td></tr>`).join(''); }
 
 function settingsPage() { return `<section class="page-heading"><div><span class="eyebrow">PERFIL DA EMPRESA</span><h1>Configurações</h1><p>Personalize os dados e preferências da sua operação.</p></div></section><section class="split-2"><article class="card"><div class="card-title-row"><div><h2>Dados da empresa</h2><p>Informações exibidas nos seus orçamentos.</p></div></div><div class="form-grid"><label class="full">Nome da empresa<input value="Tríade Obras" /></label><label>Responsável<input value="Cleber Martins" /></label><label>WhatsApp<input value="(11) 99999-9999" /></label><label class="full">E-mail<input value="cleber@triadeobras.com" /></label></div><div class="modal-footer"><button class="primary-button small-primary" data-action="save-settings">Salvar alterações</button></div></article><article class="card"><div class="card-title-row"><div><h2>Sua marca</h2><p>Uma identidade firme, profissional e original.</p></div></div><div class="help-card" style="margin:0;background:#f5f5f6;color:#242428"><span class="help-icon" style="color:#242428;border-color:#cacacd">TO</span><div><b>Tríade Obras</b><small style="color:#707075">Paleta tricolor personalizada</small></div></div><p style="color:#77777c;font-size:11px;line-height:1.6;margin:18px 0 0">A paleta usa vermelho, grafite e branco com uma marca própria. Assim, passa a energia esportiva desejada sem copiar símbolo de nenhum clube.</p></article></section>`; }
 
@@ -210,7 +707,6 @@ function bindPageEvents() {
   root.querySelectorAll('[data-action="save-settings"]').forEach(button => button.addEventListener('click', () => toast('Configurações salvas com sucesso.')));
   root.querySelectorAll('[data-action="save-calculation"]').forEach(button => button.addEventListener('click', () => toast('Composição salva nos seus modelos de orçamento.')));
   root.querySelectorAll('[data-action="quote-from-calculation"]').forEach(button => button.addEventListener('click', () => quoteModal()));
-  root.querySelectorAll('[data-action="new-personal-expense"]').forEach(button => button.addEventListener('click', personalExpenseModal));
   root.querySelectorAll('[data-action="manage-family"]').forEach(button => button.addEventListener('click', familyAccessModal));
   root.querySelectorAll('[data-action="new-event"]').forEach(button => button.addEventListener('click', eventModal));
   root.querySelectorAll('[data-action="today-agenda"]').forEach(button => button.addEventListener('click', () => toast('Agenda posicionada em terça-feira, 16 de junho.')));
@@ -220,10 +716,9 @@ function bindPageEvents() {
   root.querySelectorAll('[data-action="export-summary"]').forEach(button => button.addEventListener('click', downloadSummaryExcel));
   const calcInputs = ['calc-quantity', 'calc-material', 'calc-labor', 'calc-equipment', 'calc-other', 'calc-indirect', 'calc-tax', 'calc-margin'].map(id => document.getElementById(id)).filter(Boolean);
   if (calcInputs.length) { calcInputs.forEach(input => input.addEventListener('input', updateCalculation)); updateCalculation(); }
-  const personalFilter = document.getElementById('personal-person-filter');
-  if (personalFilter) personalFilter.addEventListener('change', event => { const visible = event.target.value === 'all' ? state.data.personalExpenses : state.data.personalExpenses.filter(expense => expense.person === event.target.value); document.getElementById('personal-table-body').innerHTML = personalRows(visible); });
+  bindFamilyEvents();
   const workSearch = document.getElementById('work-search');
-  if (workSearch) workSearch.addEventListener('input', event => { const term = event.target.value.toLowerCase(); document.getElementById('work-grid').innerHTML = workCards(state.data.projects.filter(project => `${project.name} ${project.client}`.toLowerCase().includes(term))); bindPageEvents(); });
+  if (workSearch) workSearch.addEventListener('input', event => { const term = event.target.value.toLowerCase(); document.getElementById('work-grid').innerHTML = workCards(state.data.projects.filter(project => `${esc(project.name)} ${esc(project.client)}`.toLowerCase().includes(term))); bindPageEvents(); });
   const expenseFilter = document.getElementById('expense-project-filter');
   if (expenseFilter) expenseFilter.addEventListener('change', event => { const visible = event.target.value === 'all' ? state.data.expenses : state.data.expenses.filter(expense => expense.projectId === Number(event.target.value)); document.getElementById('expense-table-body').innerHTML = expenseRows(visible); });
 }
@@ -232,7 +727,7 @@ function navigate(page) { state.page = page; closeMobileMenu(); render(); window
 
 function openModal(content) { document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal">${content}</section></div>`; document.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); }); document.querySelectorAll('[data-close-modal]').forEach(button => button.addEventListener('click', closeModal)); }
 function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
-function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${project.name}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label></div><div class="voice-note"><b>◉</b><span><b>Registro por voz em breve:</b> fale a compra e confira os dados antes de salvar.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment') }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada na obra com sucesso.'); }); }
+function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label></div><div class="voice-note"><b>◉</b><span><b>Registro por voz em breve:</b> fale a compra e confira os dados antes de salvar.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment') }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada na obra com sucesso.'); }); }
 function quoteModal() { openModal(`<div class="modal-head"><div><h2>Novo orçamento</h2><p>Comece a proposta para um novo cliente.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="quote-form"><div class="form-grid"><label>Nome do cliente<input name="client" placeholder="Ex.: Ana Silva" required /></label><label>Nome da obra<input name="project" placeholder="Ex.: Reforma do apartamento" required /></label><label>Valor total<input name="value" type="number" min="0" step="0.01" placeholder="Ex.: 25000" required /></label><label>Validade<select><option>15 dias</option><option>30 dias</option></select></label></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Criar orçamento</button></div></form>`); document.getElementById('quote-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.quotes.unshift({ id: Date.now(), number: `ORC-${String(270 + state.data.quotes.length + 1).padStart(4, '0')}`, client: form.get('client'), project: form.get('project'), value: Number(form.get('value')), date: '13 jun 2026', status: 'Em negociação' }); save(); closeModal(); render(); toast('Orçamento criado e pronto para editar.'); }); }
 function workModal() { openModal(`<div class="modal-head"><div><h2>Nova obra</h2><p>Cadastre a obra para começar o acompanhamento.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="work-form"><div class="form-grid"><label>Nome da obra<input name="name" placeholder="Ex.: Reforma da casa" required /></label><label>Cliente<input name="client" placeholder="Ex.: João da Silva" required /></label><label class="full">Endereço<input name="address" placeholder="Bairro · Cidade/UF" required /></label><label>Valor contratado<input name="budget" type="number" min="0" step="0.01" required /></label><label>Prazo previsto<input name="deadline" placeholder="Ex.: 30 ago 2026" required /></label></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Cadastrar obra</button></div></form>`); document.getElementById('work-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.projects.push({ id: Date.now(), name: form.get('name'), client: form.get('client'), address: form.get('address'), budget: Number(form.get('budget')), spent: 0, progress: 0, status: 'Em andamento', tone: 'dark', deadline: form.get('deadline') }); save(); closeModal(); render(); toast('Nova obra cadastrada com sucesso.'); }); }
 function updateCalculation() {
@@ -251,7 +746,6 @@ function updateCalculation() {
   const result = document.getElementById('calculation-result');
   if (result) result.innerHTML = `<div class="calculation-total"><span>PREÇO DE VENDA SUGERIDO</span><strong>${currency(final)}</strong><small>${currency(final / Math.max(quantity, 1))} por unidade</small></div><div class="calculation-line"><span>Material</span><b>${currency(material)}</b></div><div class="calculation-line"><span>Mão de obra</span><b>${currency(labor)}</b></div><div class="calculation-line"><span>Equipamento e outros</span><b>${currency(equipment + other)}</b></div><div class="calculation-line"><span>Custos indiretos</span><b>${currency(indirect)}</b></div><div class="calculation-line"><span>Impostos</span><b>${currency(taxes)}</b></div><div class="calculation-line profit"><span>Margem de lucro</span><b>${currency(profit)}</b></div><div class="calculation-foot">Custo-base: <b>${currency(subtotal)}</b> · Margem aplicada: <b>${value('calc-margin')}%</b></div>`;
 }
-function personalExpenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar gasto pessoal</h2><p>Este lançamento fica apenas na área financeira particular, separado das obras.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="personal-expense-form"><div class="form-grid"><label>Valor do gasto<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Alimentação</option><option>Moradia</option><option>Transporte</option><option>Saúde</option><option>Assinaturas</option><option>Lazer</option><option>Outros</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: Mercado, conta de água, farmácia" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão pessoal</option><option>Débito automático</option></select></label><label>Quem realizou<select name="person">${state.user.role === 'personal' ? '<option>Amanda</option>' : '<option>Cleber</option><option>Amanda</option>'}</select></label></div><div class="voice-note"><b>🔒</b><span><b>Separação garantida:</b> nenhum gasto lançado aqui aparece no financeiro das obras.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar gasto pessoal</button></div></form>`); document.getElementById('personal-expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.personalExpenses.unshift({ id: Date.now(), date: '13 jun 2026', person: form.get('person'), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), payment: form.get('payment') }); save(); closeModal(); render(); toast('Gasto pessoal salvo separadamente.'); }); }
 function familyAccessModal() { openModal(`<div class="modal-head"><div><h2>Acesso familiar</h2><p>Perfis pessoais nunca recebem acesso às obras ou orçamentos profissionais.</p></div><button class="modal-close" data-close-modal>×</button></div><div class="access-card"><span class="person-chip amanda">AM Amanda</span><div><b>Amanda Martins</b><small>amanda@triadeobras.com · Acesso pessoal</small></div><span class="status green">Ativo</span></div><div class="voice-note"><b>🔒</b><span>Amanda enxerga somente a área de gastos da família e pode lançar despesas mensais. Ela não possui menu, URL ou dados do módulo profissional.</span></div><div class="demo-access">Teste este perfil com <b>amanda@triadeobras.com</b> · <b>123456</b></div><div class="modal-footer"><button class="primary-button small-primary" data-close-modal>Entendi</button></div>`); }
 function toast(message) { const toastRoot = document.getElementById('toast-root'); toastRoot.innerHTML = `<div class="toast">${message}</div>`; setTimeout(() => { toastRoot.innerHTML = ''; }, 3300); }
 function closeMobileMenu() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('mobile-overlay').classList.remove('show'); }
@@ -278,15 +772,15 @@ function reportsPage() {
   const categoryTotals = categories.map(category => ({ category, total: state.data.expenses.filter(expense => expense.category === category).reduce((sum, expense) => sum + expense.amount, 0) }));
   const maxCategory = Math.max(...categoryTotals.map(item => item.total), 1);
   return `<section class="page-heading"><div><span class="eyebrow">INTELIGÊNCIA FINANCEIRA</span><h1>Relatórios de obra</h1><p>Leia a saúde financeira dos contratos e exporte os lançamentos detalhados.</p></div><div class="button-row"><button class="secondary-button" data-action="export-summary">⇩ Resumo Excel</button><button class="primary-button small-primary" data-action="export-excel">⇩ Exportar detalhado</button></div></section>
-  <section class="report-filter-bar"><span>PERÍODO</span><select class="select-field"><option>Junho de 2026</option><option>Últimos 90 dias</option><option>Todo o período</option></select><select class="select-field"><option>Todas as obras</option>${state.data.projects.map(project => `<option>${project.name}</option>`).join('')}</select><span class="report-export-note">Arquivo compatível com Microsoft Excel</span></section>
+  <section class="report-filter-bar"><span>PERÍODO</span><select class="select-field"><option>Junho de 2026</option><option>Últimos 90 dias</option><option>Todo o período</option></select><select class="select-field"><option>Todas as obras</option>${state.data.projects.map(project => `<option>${esc(project.name)}</option>`).join('')}</select><span class="report-export-note">Arquivo compatível com Microsoft Excel</span></section>
   <section class="metrics-grid"><article class="metric-card"><div class="metric-top"><span>RECEITA CONTRATADA</span><span class="metric-icon">$</span></div><strong>${currency(totalBudget)}</strong><small>${state.data.projects.length} obras em acompanhamento</small></article><article class="metric-card"><div class="metric-top"><span>GASTO REAL</span><span class="metric-icon red">↙</span></div><strong>${currency(totalSpent)}</strong><small>${((totalSpent / totalBudget) * 100).toFixed(1).replace('.', ',')}% do valor contratado</small></article><article class="metric-card"><div class="metric-top"><span>MARGEM DISPONÍVEL</span><span class="metric-icon green">↗</span></div><strong>${margin.toFixed(1).replace('.', ',')}%</strong><small><b>${currency(totalBudget - totalSpent)}</b> ainda não consumidos</small></article><article class="metric-card"><div class="metric-top"><span>LANÇAMENTOS</span><span class="metric-icon">◌</span></div><strong>${state.data.expenses.length}</strong><small>Compras e despesas profissionais</small></article></section>
-  <section class="report-grid"><article class="card"><div class="card-title-row"><div><h2>Gastos por categoria</h2><p>Distribuição real das despesas registradas.</p></div></div><div class="category-chart">${categoryTotals.filter(item => item.total).map((item, index) => `<div class="category-bar-row"><div><span><i class="category-color c${index}"></i>${item.category}</span><b>${currency(item.total)}</b></div><div class="category-track"><i class="c${index}" style="width:${Math.max(8, (item.total / maxCategory) * 100)}%"></i></div></div>`).join('') || '<div class="page-empty">Ainda não há despesas por categoria.</div>'}</div></article><article class="card"><div class="card-title-row"><div><h2>Orçado x gasto por obra</h2><p>Identifique onde agir antes de estourar o contrato.</p></div></div><div class="project-report-list">${state.data.projects.map(project => { const percent = Math.round((project.spent / project.budget) * 100); return `<div class="project-report-row"><div><b>${project.name}</b><small>${currency(project.spent)} de ${currency(project.budget)}</small></div><div class="report-progress"><i class="${percent >= 80 ? 'danger' : ''}" style="width:${percent}%"></i></div><span class="status ${percent >= 80 ? 'amber' : 'green'}">${percent}%</span></div>`; }).join('')}</div></article></section>
+  <section class="report-grid"><article class="card"><div class="card-title-row"><div><h2>Gastos por categoria</h2><p>Distribuição real das despesas registradas.</p></div></div><div class="category-chart">${categoryTotals.filter(item => item.total).map((item, index) => `<div class="category-bar-row"><div><span><i class="category-color c${index}"></i>${item.category}</span><b>${currency(item.total)}</b></div><div class="category-track"><i class="c${index}" style="width:${Math.max(8, (item.total / maxCategory) * 100)}%"></i></div></div>`).join('') || '<div class="page-empty">Ainda não há despesas por categoria.</div>'}</div></article><article class="card"><div class="card-title-row"><div><h2>Orçado x gasto por obra</h2><p>Identifique onde agir antes de estourar o contrato.</p></div></div><div class="project-report-list">${state.data.projects.map(project => { const percent = Math.round((project.spent / project.budget) * 100); return `<div class="project-report-row"><div><b>${esc(project.name)}</b><small>${currency(project.spent)} de ${currency(project.budget)}</small></div><div class="report-progress"><i class="${percent >= 80 ? 'danger' : ''}" style="width:${percent}%"></i></div><span class="status ${percent >= 80 ? 'amber' : 'green'}">${percent}%</span></div>`; }).join('')}</div></article></section>
   <section class="split-2"><article class="card chart-card" style="margin-top:0"><div class="card-title-row"><div><h2>Evolução mensal dos gastos</h2><p>Comparativo dos últimos seis meses.</p></div><span class="report-kpi">Junho: <b>R$ 24,8 mil</b></span></div><div class="chart-bars report-bars">${[30,45,38,60,76,91].map((height, index) => `<div class="chart-bar ${index === 5 ? 'active' : ''}" style="height:${height}%"><span>${['Jan','Fev','Mar','Abr','Mai','Jun'][index]}</span></div>`).join('')}</div></article><article class="card"><div class="card-title-row"><div><h2>Leituras importantes</h2><p>Resumo pronto para decisão.</p></div></div><div class="alert-list"><div class="alert-item"><span class="alert-mark red">!</span><div class="alert-copy"><b>Reforma Sala Comercial merece atenção</b><span>Ela já consumiu 84% do orçamento contratado.</span></div></div><div class="alert-item"><span class="alert-mark">$</span><div class="alert-copy"><b>Materiais concentram os gastos</b><span>Use o relatório detalhado para negociar fornecedores.</span></div></div><div class="alert-item"><span class="alert-mark">▥</span><div class="alert-copy"><b>Exportação pronta</b><span>Baixe um arquivo detalhado sem misturar finanças pessoais.</span></div></div></div></article></section>`;
 }
 
 function dateDisplay(dateKey) { const [year, month, day] = dateKey.split('-'); return `${day} jun ${year}`; }
-function eventModal() { openModal(`<div class="modal-head"><div><h2>Novo evento na agenda</h2><p>Visitas, entregas, medições e vencimentos em um só lugar.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="event-form"><div class="form-grid"><label class="full">Título do compromisso<input name="title" placeholder="Ex.: Vistoria com cliente" required /></label><label>Data<input name="dateKey" type="date" value="2026-06-20" required /></label><label>Horário<input name="time" type="time" value="09:00" required /></label><label>Tipo<select name="type"><option>Vistoria</option><option>Cliente</option><option>Entrega</option><option>Medição</option><option>Financeiro</option><option>Equipe</option></select></label><label>Prioridade<select name="priority"><option>Alta</option><option selected>Média</option><option>Baixa</option></select></label><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}">${project.name}</option>`).join('')}</select></label><label class="full">Observação<input name="note" placeholder="Ex.: Confirmar presença com o fornecedor" /></label></div><div class="voice-note"><b>✦</b><span>Ao salvar, a agenda confere se já existe outro compromisso no mesmo horário e avisa sobre o conflito.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar evento</button></div></form>`); document.getElementById('event-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const dateKey = form.get('dateKey'); const time = form.get('time'); const hasConflict = state.data.scheduleEvents.some(item => item.dateKey === dateKey && item.time === time && item.status !== 'Concluído'); state.data.scheduleEvents.push({ id: Date.now(), dateKey, date: dateDisplay(dateKey), time, title: form.get('title'), projectId: Number(form.get('projectId')), type: form.get('type'), priority: form.get('priority'), status: hasConflict ? 'Conflito' : 'Pendente', note: form.get('note') }); save(); closeModal(); render(); toast(hasConflict ? 'Evento salvo com alerta: existe outro compromisso nesse horário.' : 'Evento salvo e incluído na agenda.'); }); }
-function eventDetailModal(id) { const event = state.data.scheduleEvents.find(item => item.id === Number(id)); if (!event) return; openModal(`<div class="modal-head"><div><span class="eyebrow">${event.type.toUpperCase()}</span><h2>${event.title}</h2><p>${event.date} às ${event.time} · ${projectById(event.projectId)?.name || 'Geral'}</p></div><button class="modal-close" data-close-modal>×</button></div><div class="voice-note"><b>◷</b><span>${event.note || 'Sem observação cadastrada.'}</span></div><div class="modal-footer"><button class="secondary-button" data-close-modal>Fechar</button>${event.status !== 'Concluído' ? `<button class="primary-button small-primary" data-action="modal-complete-event" data-event-id="${event.id}">Marcar como concluído</button>` : ''}</div>`); document.querySelectorAll('[data-action="modal-complete-event"]').forEach(button => button.addEventListener('click', () => { completeEvent(button.dataset.eventId); closeModal(); })); }
+function eventModal() { openModal(`<div class="modal-head"><div><h2>Novo evento na agenda</h2><p>Visitas, entregas, medições e vencimentos em um só lugar.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="event-form"><div class="form-grid"><label class="full">Título do compromisso<input name="title" placeholder="Ex.: Vistoria com cliente" required /></label><label>Data<input name="dateKey" type="date" value="2026-06-20" required /></label><label>Horário<input name="time" type="time" value="09:00" required /></label><label>Tipo<select name="type"><option>Vistoria</option><option>Cliente</option><option>Entrega</option><option>Medição</option><option>Financeiro</option><option>Equipe</option></select></label><label>Prioridade<select name="priority"><option>Alta</option><option selected>Média</option><option>Baixa</option></select></label><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}">${esc(project.name)}</option>`).join('')}</select></label><label class="full">Observação<input name="note" placeholder="Ex.: Confirmar presença com o fornecedor" /></label></div><div class="voice-note"><b>✦</b><span>Ao salvar, a agenda confere se já existe outro compromisso no mesmo horário e avisa sobre o conflito.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar evento</button></div></form>`); document.getElementById('event-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const dateKey = form.get('dateKey'); const time = form.get('time'); const hasConflict = state.data.scheduleEvents.some(item => item.dateKey === dateKey && item.time === time && item.status !== 'Concluído'); state.data.scheduleEvents.push({ id: Date.now(), dateKey, date: dateDisplay(dateKey), time, title: form.get('title'), projectId: Number(form.get('projectId')), type: form.get('type'), priority: form.get('priority'), status: hasConflict ? 'Conflito' : 'Pendente', note: form.get('note') }); save(); closeModal(); render(); toast(hasConflict ? 'Evento salvo com alerta: existe outro compromisso nesse horário.' : 'Evento salvo e incluído na agenda.'); }); }
+function eventDetailModal(id) { const event = state.data.scheduleEvents.find(item => item.id === Number(id)); if (!event) return; openModal(`<div class="modal-head"><div><span class="eyebrow">${event.type.toUpperCase()}</span><h2>${esc(event.title)}</h2><p>${event.date} às ${event.time} · ${projectById(event.projectId)?.name || 'Geral'}</p></div><button class="modal-close" data-close-modal>×</button></div><div class="voice-note"><b>◷</b><span>${esc(event.note || 'Sem observação cadastrada.')}</span></div><div class="modal-footer"><button class="secondary-button" data-close-modal>Fechar</button>${event.status !== 'Concluído' ? `<button class="primary-button small-primary" data-action="modal-complete-event" data-event-id="${event.id}">Marcar como concluído</button>` : ''}</div>`); document.querySelectorAll('[data-action="modal-complete-event"]').forEach(button => button.addEventListener('click', () => { completeEvent(button.dataset.eventId); closeModal(); })); }
 function completeEvent(id) { const event = state.data.scheduleEvents.find(item => item.id === Number(id)); if (!event) return; event.status = 'Concluído'; save(); render(); toast('Evento marcado como concluído.'); }
 function csvCell(value) { return `"${String(value ?? '').replaceAll('"', '""')}"`; }
 function downloadFile(name, rows) { const csv = `\uFEFF${rows.map(row => row.map(csvCell).join(';')).join('\n')}`; const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); link.download = name; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href); }
@@ -317,26 +811,26 @@ function setupPwa() {
   });
 }
 
-function expenseRows(expenses) { return expenses.map(expense => `<tr><td>${expense.date}</td><td class="description-cell"><b>${expense.description}</b><small>${expense.supplier}${expense.receiptName ? ` · 📎 ${expense.receiptName}` : ''}</small></td><td>${projectById(expense.projectId)?.name || 'Sem obra'}</td><td><span class="category-tag">${expense.category}</span></td><td>${expense.payment}</td><td class="amount-negative">− ${currency(expense.amount)}</td></tr>`).join(''); }
-function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${project.name}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label><label class="full receipt-upload">Foto da nota ou comprovante <input id="receipt-file" name="receipt" type="file" accept="image/*" capture="environment" /><small id="receipt-caption">No iPhone, a câmera abre para fotografar a nota.</small></label></div><div class="voice-note"><b>◉</b><span><b>Registro por voz em breve:</b> fale a compra e confira os dados antes de salvar.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); const receiptInput = document.getElementById('receipt-file'); receiptInput.addEventListener('change', () => { const file = receiptInput.files[0]; document.getElementById('receipt-caption').textContent = file ? `📎 ${file.name} pronto para anexar` : 'No iPhone, a câmera abre para fotografar a nota.'; }); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const persist = receiptData => { const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment'), receiptName: receiptInput.files[0]?.name || '', receiptData }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada com comprovante na obra.'); }; const file = receiptInput.files[0]; if (!file) return persist(''); const reader = new FileReader(); reader.onload = () => persist(reader.result); reader.readAsDataURL(file); }); }
+function expenseRows(expenses) { return expenses.map(expense => `<tr><td>${esc(expense.date)}</td><td class="description-cell"><b>${esc(expense.description)}</b><small>${esc(expense.supplier)}${expense.receiptName ? ` · 📎 ${expense.receiptName}` : ''}</small></td><td>${projectById(expense.projectId)?.name || 'Sem obra'}</td><td><span class="category-tag">${esc(expense.category)}</span></td><td>${esc(expense.payment)}</td><td class="amount-negative">− ${currency(expense.amount)}</td></tr>`).join(''); }
+function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal>×</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label><label class="full receipt-upload">Foto da nota ou comprovante <input id="receipt-file" name="receipt" type="file" accept="image/*" capture="environment" /><small id="receipt-caption">No iPhone, a câmera abre para fotografar a nota.</small></label></div><div class="voice-note"><b>◉</b><span><b>Registro por voz em breve:</b> fale a compra e confira os dados antes de salvar.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); const receiptInput = document.getElementById('receipt-file'); receiptInput.addEventListener('change', () => { const file = receiptInput.files[0]; document.getElementById('receipt-caption').textContent = file ? `📎 ${file.name} pronto para anexar` : 'No iPhone, a câmera abre para fotografar a nota.'; }); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const persist = receiptData => { const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment'), receiptName: receiptInput.files[0]?.name || '', receiptData }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada com comprovante na obra.'); }; const file = receiptInput.files[0]; if (!file) return persist(''); const reader = new FileReader(); reader.onload = () => persist(reader.result); reader.readAsDataURL(file); }); }
 
 function reportsPage() {
   const totalBudget = state.data.projects.reduce((sum, project) => sum + project.budget, 0);
   const totalSpent = state.data.projects.reduce((sum, project) => sum + project.spent, 0);
   const categories = ['Material', 'Mão de obra', 'Serviço', 'Logística', 'Imposto'].map(category => ({ category, total: state.data.expenses.filter(expense => expense.category === category).reduce((sum, expense) => sum + expense.amount, 0) })).filter(item => item.total);
   const highest = Math.max(...categories.map(item => item.total), 1);
-  return `<section class="page-heading"><div><span class="eyebrow">RELATÓRIO EXECUTIVO</span><h1>Financeiro das obras</h1><p>Uma planilha visual, limpa e pronta para reunião, cliente ou contador.</p></div><div class="button-row"><button class="secondary-button" data-action="export-summary">⇩ Excel resumido</button><button class="primary-button small-primary" data-action="export-excel">⇩ Excel detalhado</button></div></section><section class="report-sheet"><header class="report-sheet-head"><div><span>TRÍADE OBRAS · RELATÓRIO EXECUTIVO</span><h2>Panorama financeiro dos contratos</h2><small>Atualizado em 13 de junho de 2026 · Dados exclusivamente profissionais</small></div><div class="report-sheet-badge">JUN<br><b>2026</b></div></header><div class="report-stat-strip"><div><span>ORÇADO</span><b>${currency(totalBudget)}</b></div><div><span>GASTO REAL</span><b>${currency(totalSpent)}</b></div><div><span>SALDO</span><b>${currency(totalBudget - totalSpent)}</b></div><div><span>MARGEM ATUAL</span><b>${(((totalBudget - totalSpent) / totalBudget) * 100).toFixed(1).replace('.', ',')}%</b></div></div><div class="report-sheet-grid"><article><div class="sheet-section-title"><div><h3>Gastos por categoria</h3><p>Distribuição dos lançamentos profissionais.</p></div><span>JUN/2026</span></div><div class="category-chart">${categories.map((item, index) => `<div class="category-bar-row"><div><span><i class="category-color c${index}"></i>${item.category}</span><b>${currency(item.total)}</b></div><div class="category-track"><i class="c${index}" style="width:${Math.max(8, item.total / highest * 100)}%"></i></div></div>`).join('')}</div></article><article><div class="sheet-section-title"><div><h3>Saúde das obras</h3><p>Percentual do orçamento já consumido.</p></div><span>EM TEMPO REAL</span></div><div class="project-report-list">${state.data.projects.map(project => { const percentage = Math.round(project.spent / project.budget * 100); return `<div class="project-report-row"><div><b>${project.name}</b><small>${currency(project.spent)} gastos</small></div><div class="report-progress"><i class="${percentage >= 80 ? 'danger' : ''}" style="width:${percentage}%"></i></div><span class="status ${percentage >= 80 ? 'amber' : 'green'}">${percentage}%</span></div>`; }).join('')}</div></article></div><div class="sheet-table-wrap"><div class="sheet-section-title"><div><h3>Últimos lançamentos</h3><p>Prévia da exportação detalhada.</p></div><button data-action="export-excel">Baixar completo →</button></div><table class="professional-sheet"><thead><tr><th>DATA</th><th>OBRA</th><th>DESCRIÇÃO</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody>${state.data.expenses.slice(0, 5).map(expense => `<tr><td>${expense.date}</td><td>${projectById(expense.projectId)?.name}</td><td><b>${expense.description}</b><small>${expense.supplier}</small></td><td><span class="category-tag">${expense.category}</span></td><td>${expense.payment}</td><td><b>${currency(expense.amount)}</b></td></tr>`).join('')}</tbody></table></div><footer class="report-sheet-footer"><span>✓ Sem gastos pessoais neste relatório</span><span>${state.data.expenses.length} lançamentos disponíveis para exportar</span></footer></section>`;
+  return `<section class="page-heading"><div><span class="eyebrow">RELATÓRIO EXECUTIVO</span><h1>Financeiro das obras</h1><p>Uma planilha visual, limpa e pronta para reunião, cliente ou contador.</p></div><div class="button-row"><button class="secondary-button" data-action="export-summary">⇩ Excel resumido</button><button class="primary-button small-primary" data-action="export-excel">⇩ Excel detalhado</button></div></section><section class="report-sheet"><header class="report-sheet-head"><div><span>TRÍADE OBRAS · RELATÓRIO EXECUTIVO</span><h2>Panorama financeiro dos contratos</h2><small>Atualizado em 13 de junho de 2026 · Dados exclusivamente profissionais</small></div><div class="report-sheet-badge">JUN<br><b>2026</b></div></header><div class="report-stat-strip"><div><span>ORÇADO</span><b>${currency(totalBudget)}</b></div><div><span>GASTO REAL</span><b>${currency(totalSpent)}</b></div><div><span>SALDO</span><b>${currency(totalBudget - totalSpent)}</b></div><div><span>MARGEM ATUAL</span><b>${(((totalBudget - totalSpent) / totalBudget) * 100).toFixed(1).replace('.', ',')}%</b></div></div><div class="report-sheet-grid"><article><div class="sheet-section-title"><div><h3>Gastos por categoria</h3><p>Distribuição dos lançamentos profissionais.</p></div><span>JUN/2026</span></div><div class="category-chart">${categories.map((item, index) => `<div class="category-bar-row"><div><span><i class="category-color c${index}"></i>${item.category}</span><b>${currency(item.total)}</b></div><div class="category-track"><i class="c${index}" style="width:${Math.max(8, item.total / highest * 100)}%"></i></div></div>`).join('')}</div></article><article><div class="sheet-section-title"><div><h3>Saúde das obras</h3><p>Percentual do orçamento já consumido.</p></div><span>EM TEMPO REAL</span></div><div class="project-report-list">${state.data.projects.map(project => { const percentage = Math.round(project.spent / project.budget * 100); return `<div class="project-report-row"><div><b>${esc(project.name)}</b><small>${currency(project.spent)} gastos</small></div><div class="report-progress"><i class="${percentage >= 80 ? 'danger' : ''}" style="width:${percentage}%"></i></div><span class="status ${percentage >= 80 ? 'amber' : 'green'}">${percentage}%</span></div>`; }).join('')}</div></article></div><div class="sheet-table-wrap"><div class="sheet-section-title"><div><h3>Últimos lançamentos</h3><p>Prévia da exportação detalhada.</p></div><button data-action="export-excel">Baixar completo →</button></div><table class="professional-sheet"><thead><tr><th>DATA</th><th>OBRA</th><th>DESCRIÇÃO</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody>${state.data.expenses.slice(0, 5).map(expense => `<tr><td>${esc(expense.date)}</td><td>${projectById(expense.projectId)?.name}</td><td><b>${esc(expense.description)}</b><small>${esc(expense.supplier)}</small></td><td><span class="category-tag">${esc(expense.category)}</span></td><td>${esc(expense.payment)}</td><td><b>${currency(expense.amount)}</b></td></tr>`).join('')}</tbody></table></div><footer class="report-sheet-footer"><span>✓ Sem gastos pessoais neste relatório</span><span>${state.data.expenses.length} lançamentos disponíveis para exportar</span></footer></section>`;
 }
 function xmlEscape(value) { return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }
 function downloadStyledSpreadsheet(name, title, headers, rows) { const columnWidths = headers.map((_, index) => [90, 190, 250, 160, 130, 110, 110][index] || 130); const rowXml = rows.map(row => `<Row>${row.map(value => `<Cell ss:StyleID="cell"><Data ss:Type="String">${xmlEscape(value)}</Data></Cell>`).join('')}</Row>`).join(''); const workbook = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="title"><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="16"/><Interior ss:Color="#151515" ss:Pattern="Solid"/><Alignment ss:Vertical="Center"/></Style><Style ss:ID="subtitle"><Font ss:Color="#FFFFFF" ss:Size="10"/><Interior ss:Color="#151515" ss:Pattern="Solid"/></Style><Style ss:ID="header"><Font ss:Bold="1" ss:Color="#FFFFFF" ss:Size="10"/><Interior ss:Color="#D71920" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#A90E15"/></Borders></Style><Style ss:ID="cell"><Font ss:Size="10" ss:Color="#222222"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#E5E5E5"/></Borders></Style></Styles><Worksheet ss:Name="Relatório"><Table>${columnWidths.map(width => `<Column ss:Width="${width}"/>`).join('')}<Row ss:Height="30"><Cell ss:MergeAcross="${headers.length - 1}" ss:StyleID="title"><Data ss:Type="String">${xmlEscape(title)}</Data></Cell></Row><Row><Cell ss:MergeAcross="${headers.length - 1}" ss:StyleID="subtitle"><Data ss:Type="String">Tríade Obras · Dados profissionais · Gerado em 13/06/2026</Data></Cell></Row><Row ss:Height="10"></Row><Row>${headers.map(header => `<Cell ss:StyleID="header"><Data ss:Type="String">${xmlEscape(header)}</Data></Cell>`).join('')}</Row>${rowXml}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>4</SplitHorizontal><TopRowBottomPane>4</TopRowBottomPane></WorksheetOptions></Worksheet></Workbook>`; const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href); }
 function downloadDetailedExcel() { const rows = state.data.expenses.map(expense => [expense.date, projectById(expense.projectId)?.name || '', expense.description, expense.supplier, expense.category, expense.payment, `R$ ${expense.amount.toFixed(2).replace('.', ',')}`]); downloadStyledSpreadsheet('triade-obras-despesas-detalhadas.xml', 'RELATÓRIO DETALHADO DE DESPESAS', ['Data', 'Obra', 'Descrição', 'Fornecedor', 'Categoria', 'Pagamento', 'Valor'], rows); toast('Planilha Excel profissional baixada.'); }
 function downloadSummaryExcel() { const rows = state.data.projects.map(project => [project.name, project.client, `R$ ${project.budget.toFixed(2).replace('.', ',')}`, `R$ ${project.spent.toFixed(2).replace('.', ',')}`, `R$ ${(project.budget - project.spent).toFixed(2).replace('.', ',')}`, `${Math.round(project.spent / project.budget * 100)}%`]); downloadStyledSpreadsheet('triade-obras-resumo-financeiro.xml', 'RESUMO FINANCEIRO POR OBRA', ['Obra', 'Cliente', 'Orçado', 'Gasto real', 'Saldo', '% gasto'], rows); toast('Resumo Excel profissional baixado.'); }
-function eventDetailModal(id) { const event = state.data.scheduleEvents.find(item => item.id === Number(id)); if (!event) return; const project = projectById(event.projectId); const mapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(project?.address || project?.name || 'São Paulo')}`; openModal(`<div class="modal-head"><div><span class="eyebrow">${event.type.toUpperCase()}</span><h2>${event.title}</h2><p>${event.date} às ${event.time} · ${project?.name || 'Geral'}</p></div><button class="modal-close" data-close-modal>×</button></div><div class="event-location-card"><span>⌖</span><div><b>${project?.address || 'Endereço não informado'}</b><small>Use o mapa para iniciar a rota no iPhone.</small></div></div><div class="voice-note"><b>◷</b><span>${event.note || 'Sem observação cadastrada.'}</span></div><div class="modal-footer"><a class="secondary-button action-link" target="_blank" rel="noopener" href="${mapsUrl}">Abrir no Maps</a><button class="secondary-button" data-action="add-calendar" data-event-id="${event.id}">Adicionar ao Calendário</button>${event.status !== 'Concluído' ? `<button class="primary-button small-primary" data-action="modal-complete-event" data-event-id="${event.id}">Concluir</button>` : ''}</div>`); document.querySelectorAll('[data-action="add-calendar"]').forEach(button => button.addEventListener('click', () => downloadCalendarEvent(event))); document.querySelectorAll('[data-action="modal-complete-event"]').forEach(button => button.addEventListener('click', () => { completeEvent(button.dataset.eventId); closeModal(); })); }
-function downloadCalendarEvent(event) { const project = projectById(event.projectId); const stamp = `${event.dateKey.replaceAll('-', '')}T${event.time.replace(':', '')}00`; const content = `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Triade Obras//PT-BR\nBEGIN:VEVENT\nUID:${event.id}@triadeobras.com\nDTSTAMP:20260613T120000Z\nDTSTART:${stamp}\nDTEND:${stamp}\nSUMMARY:${event.title}\nLOCATION:${project?.address || ''}\nDESCRIPTION:${event.note || ''}\nEND:VEVENT\nEND:VCALENDAR`; const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' })); link.download = `agenda-triade-${event.dateKey}.ics`; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href); toast('Evento baixado para adicionar ao Calendário do iPhone.'); }
+function eventDetailModal(id) { const event = state.data.scheduleEvents.find(item => item.id === Number(id)); if (!event) return; const project = projectById(event.projectId); const mapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(project?.address || project?.name || 'São Paulo')}`; openModal(`<div class="modal-head"><div><span class="eyebrow">${event.type.toUpperCase()}</span><h2>${esc(event.title)}</h2><p>${event.date} às ${event.time} · ${project?.name || 'Geral'}</p></div><button class="modal-close" data-close-modal>×</button></div><div class="event-location-card"><span>⌖</span><div><b>${project?.address || 'Endereço não informado'}</b><small>Use o mapa para iniciar a rota no iPhone.</small></div></div><div class="voice-note"><b>◷</b><span>${esc(event.note || 'Sem observação cadastrada.')}</span></div><div class="modal-footer"><a class="secondary-button action-link" target="_blank" rel="noopener" href="${mapsUrl}">Abrir no Maps</a><button class="secondary-button" data-action="add-calendar" data-event-id="${event.id}">Adicionar ao Calendário</button>${event.status !== 'Concluído' ? `<button class="primary-button small-primary" data-action="modal-complete-event" data-event-id="${event.id}">Concluir</button>` : ''}</div>`); document.querySelectorAll('[data-action="add-calendar"]').forEach(button => button.addEventListener('click', () => downloadCalendarEvent(event))); document.querySelectorAll('[data-action="modal-complete-event"]').forEach(button => button.addEventListener('click', () => { completeEvent(button.dataset.eventId); closeModal(); })); }
+function downloadCalendarEvent(event) { const project = projectById(event.projectId); const stamp = `${event.dateKey.replaceAll('-', '')}T${event.time.replace(':', '')}00`; const content = `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Triade Obras//PT-BR\nBEGIN:VEVENT\nUID:${event.id}@triadeobras.com\nDTSTAMP:20260613T120000Z\nDTSTART:${stamp}\nDTEND:${stamp}\nSUMMARY:${esc(event.title)}\nLOCATION:${project?.address || ''}\nDESCRIPTION:${esc(event.note || '')}\nEND:VEVENT\nEND:VCALENDAR`; const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' })); link.download = `agenda-triade-${event.dateKey}.ics`; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href); toast('Evento baixado para adicionar ao Calendário do iPhone.'); }
 setupPwa();
 
 
 // Atalhos de rota sempre visíveis na agenda e nas obras
-function agendaRows(events) { return events.map(event => { const project = projectById(event.projectId); return `<div class="agenda-row"><div class="agenda-row-date"><b>${event.time}</b><small>${event.date}</small></div><span class="event-type ${event.type.toLowerCase()}">${event.type}</span><div class="agenda-row-main"><b>${event.title}</b><small>${project?.name || 'Geral'} · ${event.note || 'Sem observação'}</small></div><span class="status ${event.status === 'Concluído' ? 'green' : event.priority === 'Alta' ? 'red' : 'amber'}">${event.status === 'Concluído' ? 'Concluído' : event.priority}</span><button class="route-action" data-action="route-event" data-event-id="${event.id}" title="Abrir mapa e rota da obra">🗺️ <span>Mapa</span></button>${event.status !== 'Concluído' ? `<button class="round-action" data-action="complete-event" data-event-id="${event.id}" title="Concluir evento">✓</button>` : ''}</div>`; }).join(''); }
-function workCards(projects) { if (!projects.length) return '<div class="page-empty"><b>Nenhuma obra encontrada.</b>Teste outro termo ou cadastre a próxima obra.</div>'; return projects.map(project => `<article class="work-card"><div class="work-card-top ${project.tone}"><span class="status ${statusClass(project.status)}">${project.status}</span></div><div class="work-card-content"><h3>${project.name}</h3><p>${project.client} · ${project.address}</p><div class="work-values"><div><span>ORÇAMENTO</span><b>${currency(project.budget)}</b></div><div><span>GASTO ATUAL</span><b>${currency(project.spent)}</b></div></div><div class="work-card-bottom"><div><div class="mini-progress"><i style="width:${project.progress}%"></i></div><small>${project.progress}% concluído · prazo ${project.deadline}</small></div><div class="work-card-actions"><button class="route-action" data-action="route-project" data-project-id="${project.id}" title="Abrir mapa e rota da obra">🗺️ <span>Mapa</span></button><button class="round-action" data-project="${project.id}" aria-label="Ver detalhes de ${project.name}">→</button></div></div></div></article>`).join(''); }
+function agendaRows(events) { return events.map(event => { const project = projectById(event.projectId); return `<div class="agenda-row"><div class="agenda-row-date"><b>${event.time}</b><small>${event.date}</small></div><span class="event-type ${event.type.toLowerCase()}">${event.type}</span><div class="agenda-row-main"><b>${esc(event.title)}</b><small>${project?.name || 'Geral'} · ${esc(event.note || 'Sem observação')}</small></div><span class="status ${event.status === 'Concluído' ? 'green' : event.priority === 'Alta' ? 'red' : 'amber'}">${event.status === 'Concluído' ? 'Concluído' : event.priority}</span><button class="route-action" data-action="route-event" data-event-id="${event.id}" title="Abrir mapa e rota da obra">🗺️ <span>Mapa</span></button>${event.status !== 'Concluído' ? `<button class="round-action" data-action="complete-event" data-event-id="${event.id}" title="Concluir evento">✓</button>` : ''}</div>`; }).join(''); }
+function workCards(projects) { if (!projects.length) return '<div class="page-empty"><b>Nenhuma obra encontrada.</b>Teste outro termo ou cadastre a próxima obra.</div>'; return projects.map(project => `<article class="work-card"><div class="work-card-top ${project.tone}"><span class="status ${statusClass(project.status)}">${project.status}</span></div><div class="work-card-content"><h3>${esc(project.name)}</h3><p>${esc(project.client)} · ${esc(project.address)}</p><div class="work-values"><div><span>ORÇAMENTO</span><b>${currency(project.budget)}</b></div><div><span>GASTO ATUAL</span><b>${currency(project.spent)}</b></div></div><div class="work-card-bottom"><div><div class="mini-progress"><i style="width:${project.progress}%"></i></div><small>${project.progress}% concluído · prazo ${project.deadline}</small></div><div class="work-card-actions"><button class="route-action" data-action="route-project" data-project-id="${project.id}" title="Abrir mapa e rota da obra">🗺️ <span>Mapa</span></button><button class="round-action" data-project="${project.id}" aria-label="Ver detalhes de ${esc(project.name)}">→</button></div></div></div></article>`).join(''); }
 document.addEventListener('click', event => { const routeEvent = event.target.closest('[data-action="route-event"]'); const routeProject = event.target.closest('[data-action="route-project"]'); if (routeEvent) { const item = state.data.scheduleEvents.find(entry => entry.id === Number(routeEvent.dataset.eventId)); const project = projectById(item?.projectId); window.open(`https://maps.apple.com/?q=${encodeURIComponent(project?.address || project?.name || 'São Paulo')}`, '_blank', 'noopener'); } if (routeProject) { const project = projectById(routeProject.dataset.projectId); window.open(`https://maps.apple.com/?q=${encodeURIComponent(project?.address || project?.name || 'São Paulo')}`, '_blank', 'noopener'); } });

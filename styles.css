@@ -88,3 +88,62 @@ button { cursor: pointer; }
 /* Atalhos de navegação */
 .route-action { min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 0 7px; color: #a20e16; background: var(--red-pale); border: 0; border-radius: 6px; font-size: 9px; font-weight: 800; }.route-action:hover { color: #fff; background: var(--red); }.work-card-actions { display: flex; align-items: center; gap: 7px; }.agenda-row { grid-template-columns: 67px 68px minmax(120px, 1fr) 75px 58px 28px; }
 @media (max-width: 760px) { .agenda-row { grid-template-columns: 48px 57px minmax(78px, 1fr) 50px 27px; }.agenda-row > .status { display: none; }.route-action { padding: 0 6px; }.route-action span { display: none; } }
+
+/* Planejamento financeiro familiar */
+.family-month-bar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin: 16px 0; }
+.family-month-bar h2 { margin: 0; font-size: 20px; letter-spacing: -.03em; text-transform: capitalize; }
+.family-month-bar small { color: var(--muted); font-size: 10px; }
+.family-month-spacer { flex: 1; }
+.family-alert { display: grid; gap: 4px; margin-bottom: 16px; padding: 15px 18px; border: 1px solid #f3c2c5; border-left: 5px solid var(--red); border-radius: var(--radius); background: var(--red-pale); color: #7c1116; font-size: 12px; }
+.family-alert b { font-size: 14px; }
+.family-balance-card.positive { border-top: 4px solid var(--green); }
+.family-balance-card.negative { border-top: 4px solid var(--red); background: var(--red-pale); }
+.family-progress { height: 8px; margin-top: 10px; border-radius: 99px; background: #eeeef0; overflow: hidden; }
+.family-progress i { display: block; height: 100%; border-radius: 99px; background: var(--green); transition: width .25s; }
+.family-progress i.danger { background: var(--red); }
+.family-split { align-items: start; margin-bottom: 16px; }
+.family-list { display: grid; }
+.family-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.family-row:first-child { border-top: 0; }
+.family-row.is-paid .family-row-main b { color: var(--muted); text-decoration: line-through; }
+.family-row-main { flex: 1; min-width: 180px; }
+.family-row-main b { display: block; font-size: 12px; }
+.family-row-main small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.family-row-values { text-align: right; }
+.family-row-values b { display: block; font-size: 13px; }
+.family-row-values small { color: var(--muted); font-size: 10px; }
+.family-row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.family-mini { min-height: 30px; padding: 0 9px; font-size: 10px; }
+.family-mini.danger { color: var(--red-dark); border-color: #efc9cc; }
+.family-compare { display: grid; gap: 13px; }
+.family-compare-head { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+.family-compare-head small { color: var(--muted); font-weight: 600; }
+.family-compare .family-progress { margin-top: 6px; }
+.family-year-card { margin-bottom: 16px; }
+.family-year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.family-year-month { display: grid; gap: 3px; padding: 12px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.family-year-month span { color: var(--muted); font-size: 10px; font-weight: 800; text-transform: uppercase; }
+.family-year-month b { font-size: 15px; letter-spacing: -.03em; }
+.family-year-month small { color: var(--muted); font-size: 9px; line-height: 1.45; }
+.family-year-month.active { border-color: var(--red); box-shadow: 0 0 0 2px var(--red-pale); }
+.family-year-month.negative b { color: var(--red); }
+.family-phase2-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; align-items: start; margin-bottom: 24px; }
+.family-big-value { font-size: 24px; font-weight: 850; letter-spacing: -.04em; }
+.family-big-value small { color: var(--muted); font-size: 11px; font-weight: 650; }
+.family-note { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.family-check { display: flex !important; align-items: center; gap: 8px; }
+.family-check input { width: auto !important; }
+.family-inline-link { border: 0; padding: 0; background: none; color: var(--red); font: inherit; font-weight: 750; cursor: pointer; }
+.amount-positive { color: var(--green); }
+@media (max-width: 900px) {
+  .family-year-grid { grid-template-columns: repeat(3, 1fr); }
+  .family-phase2-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .family-year-grid { grid-template-columns: repeat(2, 1fr); }
+  .family-month-bar .primary-button, .family-month-bar .secondary-button { flex: 1; }
+  .family-row-actions { width: 100%; }
+  .family-row-actions .family-mini { flex: 1; }
+}
+.card .page-empty { padding: 24px 18px; }
+.family-split .card, .family-phase2-grid .card, .family-year-card { padding: 20px; }
