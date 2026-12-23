@@ -1856,3 +1856,45 @@ body.drive-active .voice-fab, body.drive-active .drive-fab, body.drive-active .b
 @media (prefers-reduced-motion: reduce) {
   .drive-orb, .drive-orb-ring { animation: none !important; }
 }
+
+/* ===== v12: iPhone (notch, home indicator, Safari) =====
+   Safe-area em todos os fixos e modais, altura dinâmica (dvh) para
+   a barra do Safari não cortar conteúdo, e orientação do modo
+   direção legível sem estourar a tela. */
+.app-shell, .app-content { min-height: 100vh; min-height: 100dvh; }
+.topbar { padding-top: env(safe-area-inset-top); }
+.sidebar { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.voice-fab { right: calc(26px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); }
+.drive-fab { right: calc(26px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); }
+.drive-root {
+  height: 100vh; height: 100dvh;
+  padding: calc(18px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+.drive-help {
+  margin: 14px 0 0; max-width: 520px; width: 100%; padding: 14px 16px; border-radius: 16px;
+  border: 1px solid rgba(252,211,77,.55); background: rgba(245,158,11,.14);
+  color: #fde68a; font-size: 16.5px; font-weight: 700; line-height: 1.55; overflow-wrap: anywhere;
+}
+.modal-backdrop {
+  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+@media (max-width: 820px) {
+  .voice-fab { right: calc(14px + env(safe-area-inset-right)); bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .drive-fab { right: calc(14px + env(safe-area-inset-right)); bottom: calc(156px + env(safe-area-inset-bottom)); }
+  .bottom-nav {
+    left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+  .modal-backdrop { padding: 0; }
+  .modal { max-height: calc(100dvh - env(safe-area-inset-top)); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+  .drive-orb { width: min(72vw, 300px, 42dvh); height: min(72vw, 300px, 42dvh); }
+  .drive-exit { margin-bottom: env(safe-area-inset-bottom); }
+}
+
+.drive-root.guidance .drive-orb { width: min(54vw, 220px, 30dvh); height: min(54vw, 220px, 30dvh); }
+.drive-root.guidance .drive-orb .icon { width: 64px; height: 64px; }
+.drive-root.guidance .drive-title { font-size: clamp(28px, 8vw, 40px); }
+.drive-root.guidance .drive-exit { margin-top: 18px; }
+.drive-root.guidance .drive-warning { display: none; }
+.drive-root.guidance .drive-heard { min-height: 0; margin-top: 0; }

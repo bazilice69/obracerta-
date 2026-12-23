@@ -1,6 +1,6 @@
 /* Versão do aplicativo exibida no login e no menu (conferir no aparelho
    se a atualização chegou). Subir junto com o CACHE_NAME do sw.js. */
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 
 const initialData = {
   projects: [
@@ -1288,6 +1288,72 @@ function voiceSupported() {
   return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 }
 
+
+/* ===== Defesas iOS (v12): o Cleber usa iPhone =====
+   No iPhone todo navegador é WebKit/Safari por baixo. O reconhecimento
+   usa o ditado da Apple e pode falhar em silêncio (sem resultado, sem
+   erro) principalmente no app instalado na tela inicial; o TTS exige
+   gesto do usuário para acordar e a lista de vozes vem vazia no início.
+   As defesas: prime do TTS no toque, voz pt-BR via voiceschanged,
+   watchdog de fala e de escuta, orientação específica quando travar. */
+function isIOSDevice() {
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function isStandaloneApp() {
+  return Boolean(navigator.standalone) ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+}
+function iosVoiceGuidance() {
+  if (!isIOSDevice()) return '';
+  const standalone = isStandaloneApp();
+  return (standalone
+    ? 'No iPhone, o app aberto pelo ícone da tela inicial às vezes não ouve. Abra o Tríade Obras na aba do Safari e tente de novo. '
+    : 'No iPhone, use a aba do Safari (não o Chrome). ')
+    + 'Confira também: permita o microfone quando o Safari pedir e ligue o Ditado em Ajustes > Geral > Teclado > Ativar Ditado, com o iOS atualizado e internet ativa.';
+}
+let voiceWatchdogMs = 9000;
+let speechPrimed = false;
+let cachedPtVoice = null;
+function refreshPtVoice() {
+  const synth = window.speechSynthesis;
+  if (!synth || !synth.getVoices) return null;
+  const voices = synth.getVoices() || [];
+  cachedPtVoice = voices.find(voice => /^pt[-_]BR/i.test(voice.lang || ''))
+    || voices.find(voice => /^pt/i.test(voice.lang || '')) || cachedPtVoice;
+  return cachedPtVoice;
+}
+if (window.speechSynthesis && window.speechSynthesis.addEventListener) {
+  window.speechSynthesis.addEventListener('voiceschanged', refreshPtVoice);
+}
+function primeSpeechSynthesis() {
+  // iOS: o TTS só "acorda" dentro de um gesto do usuário. Fala um
+  // sussurro inaudível no primeiro toque para as falas seguintes
+  // (resumo do modo direção) funcionarem sem novo gesto.
+  refreshPtVoice();
+  if (speechPrimed) return;
+  const synth = window.speechSynthesis;
+  if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') return;
+  try {
+    if (synth.resume) synth.resume();
+    const utterance = new window.SpeechSynthesisUtterance('.');
+    utterance.lang = 'pt-BR';
+    utterance.volume = 0;
+    utterance.rate = 1;
+    if (cachedPtVoice) utterance.voice = cachedPtVoice;
+    synth.speak(utterance);
+    speechPrimed = true;
+  } catch (error) { /* sem TTS: o fluxo segue visual */ }
+}
+function abortRecognition(recognition) {
+  if (!recognition) return;
+  try { recognition.onresult = null; recognition.onerror = null; recognition.onend = null; } catch (error) { /* mock parcial */ }
+  try {
+    if (recognition.abort) recognition.abort(); // libera o microfone na hora (iOS)
+    else if (recognition.stop) recognition.stop();
+  } catch (error) { /* já parado */ }
+}
+
 function voiceExamples() {
   return state.user.role === 'personal'
     ? ['“Mercado 620 reais no cartão”', '“Recebi 2.200 de salário hoje”', '“Aluguel 1.200 todo dia 10”']
@@ -1332,7 +1398,7 @@ function voiceSetStatus(status, transcript) {
 
 function stopVoiceRecognition() {
   if (voiceRecognition) {
-    try { voiceRecognition.onresult = null; voiceRecognition.onerror = null; voiceRecognition.onend = null; voiceRecognition.stop(); } catch (error) { /* já parado */ }
+    abortRecognition(voiceRecognition);
     voiceRecognition = null;
   }
   const fab = document.getElementById('voice-fab');
@@ -1340,6 +1406,7 @@ function stopVoiceRecognition() {
 }
 
 function startVoice(hint, attempt) {
+  primeSpeechSynthesis();
   stopVoiceConfirmListening();
   voiceHint = hint || (state.page === 'pessoal' ? 'familia' : '');
   voiceFinalTranscript = '';
@@ -1364,7 +1431,26 @@ function startVoice(hint, attempt) {
     stopButton.addEventListener('click', () => { try { recognition.stop(); } catch (error) { /* já parado */ } });
   }
   let finished = false;
+  let heardAnyEvent = false;
+  // Watchdog iOS: reconhecimento travado em silêncio (sem resultado,
+  // sem erro, sem fim) não pode deixar a tela morta: aborta, tenta
+  // uma vez de novo e depois orienta (Safari, microfone, ditado).
+  const watchdog = setTimeout(() => {
+    if (finished || heardAnyEvent) return;
+    finished = true;
+    abortRecognition(recognition);
+    if (voiceRecognition === recognition) voiceRecognition = null;
+    if ((attempt || 0) < 1) {
+      voiceSetStatus('Preparando o microfone...', 'Um instante, vou tentar ouvir de novo.');
+      setTimeout(() => { if (document.getElementById('voice-status')) startVoice(voiceHint, (attempt || 0) + 1); }, 500);
+    } else {
+      voiceSetStatus('O microfone não respondeu', (iosVoiceGuidance() || 'Confira a permissão do microfone e a internet.') + ' Você também pode digitar a frase abaixo.');
+      const retry = document.getElementById('voice-stop');
+      if (retry) { retry.hidden = false; retry.textContent = 'Tentar de novo'; retry.onclick = () => startVoice(voiceHint); }
+    }
+  }, voiceWatchdogMs);
   recognition.onresult = event => {
+    heardAnyEvent = true;
     let interim = '';
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
@@ -1374,11 +1460,16 @@ function startVoice(hint, attempt) {
     voiceSetStatus('Ouvindo...', (voiceFinalTranscript + interim).trim());
   };
   recognition.onerror = event => {
+    heardAnyEvent = true;
+    clearTimeout(watchdog);
     if (finished) return;
     finished = true;
+    const permissionMessage = isIOSDevice()
+      ? 'Microfone ou ditado não liberado. ' + iosVoiceGuidance() + ' Ou digite a frase abaixo.'
+      : 'Permissão do microfone negada. Libere o microfone nas configurações do navegador e tente de novo — ou digite a frase abaixo.';
     const messages = {
-      'not-allowed': 'Permissão do microfone negada. Libere o microfone nas configurações do navegador e tente de novo — ou digite a frase abaixo.',
-      'service-not-allowed': 'Permissão do microfone negada. Libere o microfone nas configurações do navegador e tente de novo — ou digite a frase abaixo.',
+      'not-allowed': permissionMessage,
+      'service-not-allowed': permissionMessage,
       'no-speech': 'Não ouvi nada. Toque em falar de novo e diga o lançamento, ou digite abaixo.',
       'audio-capture': 'Não encontrei o microfone deste aparelho. Você pode digitar a frase abaixo.',
       'network': 'Sem internet para reconhecer a voz. Confira a conexão e tente de novo — ou digite a frase abaixo.',
@@ -1390,6 +1481,8 @@ function startVoice(hint, attempt) {
     if (retry) { retry.hidden = false; retry.textContent = 'Falar de novo'; retry.onclick = () => startVoice(voiceHint); }
   };
   recognition.onend = () => {
+    heardAnyEvent = true;
+    clearTimeout(watchdog);
     if (finished) return;
     finished = true;
     const transcript = voiceFinalTranscript.trim();
@@ -1513,7 +1606,7 @@ function stopVoiceConfirmListening() {
   current.listening = false;
   current.deadline = 0;
   if (current.recognition) {
-    try { current.recognition.onresult = null; current.recognition.onerror = null; current.recognition.onend = null; current.recognition.stop(); } catch (error) { /* já parado */ }
+    abortRecognition(current.recognition);
     current.recognition = null;
   }
   const fab = document.getElementById('voice-fab');
@@ -1553,6 +1646,7 @@ function startVoiceConfirmListening() {
   stopVoiceConfirmListening();
   stopVoiceRecognition(); // garante que a escuta do lançamento soltou o microfone
   current.transientErrors = 0;
+  current.stuckCount = 0;
   current.rapidEnds = 0;
   current.startFailures = 0;
   current.deadline = Date.now() + voiceConfirmTimeoutMs;
@@ -1579,7 +1673,26 @@ function startVoiceConfirmListening() {
     let finalHeard = '';
     let commandFound = null;
     let fatalError = '';
+    let heardAnyEvent = false;
+    // Watchdog iOS: escuta do comando travada em silêncio. Aborta e
+    // reinicia uma vez; se travar de novo, mostra a orientação iOS
+    // com o botão grande, nunca tela morta.
+    const watchdog = setTimeout(() => {
+      if (voiceConfirmState !== current || heardAnyEvent || commandFound) return;
+      current.stuckCount = (current.stuckCount || 0) + 1;
+      abortRecognition(recognition);
+      if (current.recognition === recognition) current.recognition = null;
+      current.listening = false;
+      if (current.stuckCount < 2 && Date.now() < current.deadline - 400) {
+        setVoiceCommandBar('listening', 'Preparando o microfone...', 'Um instante — já vou ouvir o “confirma”.', 'Parar de ouvir');
+        current.restartTimer = setTimeout(launch, 500);
+      } else {
+        stopVoiceConfirmListening();
+        setVoiceCommandBar('error', 'O microfone não respondeu', (iosVoiceGuidance() || 'Confira a permissão do microfone e a internet.') + ' Toque no botão abaixo para tentar de novo ou use os botões de confirmar.', 'Tocar e falar confirma');
+      }
+    }, voiceWatchdogMs);
     recognition.onresult = event => {
+      heardAnyEvent = true;
       if (voiceConfirmState !== current) return;
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
         const result = event.results[index];
@@ -1598,10 +1711,14 @@ function startVoiceConfirmListening() {
       }
     };
     recognition.onerror = event => {
+      heardAnyEvent = true;
+      clearTimeout(watchdog);
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         // Sem gesto do usuário o Android pode barrar a escuta automática:
         // o caminho garantido é o botão grande (toque = gesto).
-        fatalError = 'A escuta automática não foi liberada neste aparelho. Toque no botão abaixo e fale “confirma” — sem precisar rolar a tela.';
+        fatalError = isIOSDevice()
+          ? 'Microfone ou ditado não liberado. ' + iosVoiceGuidance() + ' Toque no botão abaixo para tentar de novo ou use os botões de confirmar.'
+          : 'A escuta automática não foi liberada neste aparelho. Toque no botão abaixo e fale “confirma” — sem precisar rolar a tela.';
       } else if (event.error === 'network' || event.error === 'audio-capture' || event.error === 'aborted' || event.error === 'no-speech') {
         // Transitórios típicos ao encadear reconhecimentos no Android
         // (microfone ainda liberando, rede oscilando): reinicia dentro
@@ -1615,6 +1732,8 @@ function startVoiceConfirmListening() {
       }
     };
     recognition.onend = () => {
+      heardAnyEvent = true;
+      clearTimeout(watchdog);
       if (voiceConfirmState !== current) return;
       current.recognition = null;
       current.listening = false;
@@ -1645,6 +1764,7 @@ function startVoiceConfirmListening() {
       }
     };
     try { recognition.start(); } catch (error) {
+      clearTimeout(watchdog);
       // InvalidStateError: reconhecimento anterior ainda encerrando.
       // Retenta com instância nova e respiro, dentro da janela.
       current.listening = false;
@@ -1778,7 +1898,7 @@ function saveVoiceEntry(data, parsed, options) {
    nunca ouvir a própria voz do sistema e disparar comando. */
 const drive = {
   active: false, phase: 'idle', parsed: null, retries: 0,
-  recognition: null, wakeLock: null, speaking: false, savedCount: 0,
+  recognition: null, wakeLock: null, speaking: false, savedCount: 0, stuckCount: 0,
 };
 
 function driveSetScreen(title, sub) {
@@ -1794,9 +1914,11 @@ function driveSetScreen(title, sub) {
 }
 
 function driveSpeak(text, done) {
+  driveStopListening(); // aborta qualquer escuta antes de falar (anti-eco + iOS)
   drive.phase = 'speaking';
   drive.speaking = true;
   let finished = false;
+  let started = false;
   const finish = () => {
     if (finished) return;
     finished = true;
@@ -1811,17 +1933,21 @@ function driveSpeak(text, done) {
     return;
   }
   try {
+    if (synth.resume) synth.resume(); // iOS pode deixar o TTS pausado
     synth.cancel();
     const utterance = new window.SpeechSynthesisUtterance(text);
     utterance.lang = 'pt-BR';
     utterance.rate = 1.02;
-    const voices = synth.getVoices ? synth.getVoices() : [];
-    const ptVoice = voices.find(voice => /^pt[-_]BR/i.test(voice.lang)) || voices.find(voice => /^pt/i.test(voice.lang));
+    const ptVoice = refreshPtVoice();
     if (ptVoice) utterance.voice = ptVoice;
+    utterance.onstart = () => { started = true; };
     utterance.onend = finish;
     utterance.onerror = finish;
     synth.speak(utterance);
-    // Segurança: se o onend nunca vier (bug de navegador), segue o ciclo.
+    // Watchdog iOS: se a fala nem começar (TTS dormindo/bloqueado),
+    // não trava o ciclo esperando um onend que nunca vem.
+    setTimeout(() => { if (!started) finish(); }, 1800);
+    // Segurança: se começou mas o onend nunca vier, segue o ciclo.
     setTimeout(finish, Math.min(14000, 2500 + text.length * 95));
   } catch (error) {
     setTimeout(finish, 450);
@@ -1830,14 +1956,19 @@ function driveSpeak(text, done) {
 
 function driveStopListening() {
   if (drive.recognition) {
-    try {
-      drive.recognition.onresult = null;
-      drive.recognition.onerror = null;
-      drive.recognition.onend = null;
-      drive.recognition.stop();
-    } catch (error) { /* já parado */ }
+    abortRecognition(drive.recognition);
     drive.recognition = null;
   }
+}
+function driveShowGuidance(title, message) {
+  drive.phase = 'idle';
+  driveSetScreen(title, message);
+  const help = document.getElementById('drive-help');
+  if (help) { help.textContent = message; help.hidden = false; }
+  const orbLabel = document.querySelector('.drive-orb-label');
+  if (orbLabel) orbLabel.textContent = 'TENTAR DE NOVO';
+  const rootEl = document.getElementById('drive-root');
+  if (rootEl) rootEl.classList.add('guidance');
 }
 
 function driveListen(phase, onFinal, onFail) {
@@ -1853,13 +1984,34 @@ function driveListen(phase, onFinal, onFail) {
   recognition.continuous = false;
   recognition.maxAlternatives = 1;
   let settled = false;
+  let heardAnyEvent = false;
   const settle = (fn, arg) => {
     if (settled) return;
     settled = true;
+    clearTimeout(watchdog);
     drive.recognition = null;
     if (drive.active) fn(arg);
   };
+  // Watchdog iOS: escuta travada em silêncio (sem resultado/erro/fim,
+  // típico do PWA instalado no iPhone). Aborta e tenta uma vez de
+  // novo na mesma fase; no segundo travamento, orienta na tela.
+  const watchdog = setTimeout(() => {
+    if (settled || heardAnyEvent) return;
+    drive.stuckCount = (drive.stuckCount || 0) + 1;
+    settled = true;
+    abortRecognition(recognition);
+    if (drive.recognition === recognition) drive.recognition = null;
+    if (!drive.active) return;
+    if (drive.stuckCount < 2) {
+      driveSetScreen('Preparando o microfone...', 'Um instante, vou tentar ouvir de novo.');
+      setTimeout(() => { if (drive.active && !drive.speaking) driveListen(phase, onFinal, onFail); }, 600);
+    } else {
+      onFail('stuck');
+    }
+  }, voiceWatchdogMs);
   recognition.onresult = event => {
+    heardAnyEvent = true;
+    drive.stuckCount = 0;
     let interim = '';
     let finalText = '';
     for (let i = event.resultIndex || 0; i < event.results.length; i++) {
@@ -1872,8 +2024,8 @@ function driveListen(phase, onFinal, onFail) {
     if (heard && (interim || finalText)) heard.textContent = '“' + (finalText || interim).trim() + '”';
     if (finalText.trim()) settle(onFinal, finalText.trim());
   };
-  recognition.onerror = event => settle(onFail, (event && event.error) || 'error');
-  recognition.onend = () => settle(onFail, 'no-speech');
+  recognition.onerror = event => { heardAnyEvent = true; settle(onFail, (event && event.error) || 'error'); };
+  recognition.onend = () => { heardAnyEvent = true; settle(onFail, 'no-speech'); };
   try {
     recognition.start();
   } catch (error) {
@@ -1945,7 +2097,13 @@ function driveAskAnother(message) {
       } else {
         exitDriveMode(true);
       }
-    }, () => exitDriveMode(true));
+    }, error => {
+      if (error === 'stuck' || error === 'not-allowed' || error === 'service-not-allowed') {
+        driveShowGuidance('O microfone não respondeu', (iosVoiceGuidance() || 'Confira a permissão do microfone e a internet.') + ' Toque no botão grande para tentar de novo.');
+        return;
+      }
+      exitDriveMode(true);
+    });
   });
 }
 
@@ -1977,7 +2135,11 @@ function driveListenConfirm() {
       drive.parsed = null;
       driveAskAnother('Não entendi o comando, não salvei nada.');
     }
-  }, () => {
+  }, error => {
+    if (error === 'stuck' || error === 'not-allowed' || error === 'service-not-allowed') {
+      driveShowGuidance('O microfone não respondeu', (iosVoiceGuidance() || 'Confira a permissão do microfone e a internet.') + ' Toque no botão grande para tentar de novo — nada foi salvo ainda.');
+      return;
+    }
     if (drive.retries < 2) {
       drive.retries += 1;
       driveSpeak('Não ouvi. Fala confirma ou cancela.', driveListenConfirm);
@@ -2016,10 +2178,16 @@ function driveListenEntry() {
     driveSetScreen('Confirma?', driveSummary(parsed).replace(' Confirma?', ''));
     driveSpeak(driveSummary(parsed), driveListenConfirm);
   }, error => {
+    if (error === 'stuck') {
+      driveShowGuidance('O microfone não respondeu', (iosVoiceGuidance() || 'Confira a permissão do microfone e a internet.') + ' Depois toque no botão grande para tentar de novo.');
+      driveSpeak('O microfone não respondeu. Confira as orientações na tela e toque no botão para tentar de novo.', () => { drive.phase = 'idle'; });
+      return;
+    }
     if (error === 'not-allowed' || error === 'service-not-allowed' || error === 'unsupported') {
-      driveSetScreen('Microfone não liberado', 'Libere o microfone para este site e toque no orbe para tentar de novo.');
-      drive.phase = 'idle';
-      driveSpeak('O microfone não está liberado. Libere o microfone e toque no botão para tentar de novo.', () => { drive.phase = 'idle'; });
+      driveShowGuidance('Microfone não liberado', isIOSDevice()
+        ? iosVoiceGuidance() + ' Depois toque no botão grande para tentar de novo.'
+        : 'Libere o microfone para este site e toque no orbe para tentar de novo.');
+      driveSpeak('O microfone não está liberado. Confira as orientações na tela e toque no botão para tentar de novo.', () => { drive.phase = 'idle'; });
       return;
     }
     if (drive.retries < 2) {
@@ -2043,10 +2211,16 @@ function driveStartCycle() {
 
 async function driveRequestWakeLock() {
   try {
-    if (navigator.wakeLock && navigator.wakeLock.request) {
+    if (navigator.wakeLock && navigator.wakeLock.request && document.visibilityState !== 'hidden') {
       drive.wakeLock = await navigator.wakeLock.request('screen');
+      if (drive.wakeLock && drive.wakeLock.addEventListener) {
+        drive.wakeLock.addEventListener('release', () => {
+          drive.wakeLock = null;
+          if (drive.active && document.visibilityState === 'visible') driveRequestWakeLock();
+        });
+      }
     }
-  } catch (error) { drive.wakeLock = null; /* fallback silencioso */ }
+  } catch (error) { drive.wakeLock = null; /* sem suporte (iOS antigo): segue em silêncio */ }
 }
 
 function enterDriveMode() {
@@ -2058,6 +2232,9 @@ function enterDriveMode() {
   drive.parsed = null;
   drive.retries = 0;
   drive.savedCount = 0;
+  drive.stuckCount = 0;
+  primeSpeechSynthesis(); // gesto do toque: acorda o TTS no iOS
+  driveRequestWakeLock(); // dentro do gesto de entrar (iOS 16.4+)
   const root = document.createElement('div');
   root.id = 'drive-root';
   root.className = 'drive-root';
@@ -2075,14 +2252,26 @@ function enterDriveMode() {
     <h2 id="drive-title" class="drive-title">Toque e fale</h2>
     <p id="drive-sub" class="drive-sub">Um toque e o resto é falado: lançamento, resumo e confirmação.</p>
     <p id="drive-heard" class="drive-heard" aria-live="polite"></p>
+    <p id="drive-help" class="drive-help" hidden></p>
     <button type="button" id="drive-exit" class="drive-exit">Encerrar modo direção</button>`;
   document.body.appendChild(root);
   document.body.classList.add('drive-active');
   document.getElementById('drive-orb').addEventListener('click', () => {
-    if (drive.phase === 'idle') { drive.retries = 0; driveStartCycle(); }
+    primeSpeechSynthesis();
+    driveRequestWakeLock();
+    if (drive.phase === 'idle') {
+      drive.retries = 0;
+      drive.stuckCount = 0;
+      const help = document.getElementById('drive-help');
+      if (help) help.hidden = true;
+      const rootEl = document.getElementById('drive-root');
+      if (rootEl) rootEl.classList.remove('guidance');
+      const orbLabel = document.querySelector('.drive-orb-label');
+      if (orbLabel) orbLabel.textContent = 'TOQUE E FALE';
+      driveStartCycle();
+    }
   });
   document.getElementById('drive-exit').addEventListener('click', () => exitDriveMode(false));
-  driveRequestWakeLock();
   if (!voiceSupported()) {
     driveSetScreen('Voz não disponível', 'Use o Chrome no Android ou o Safari atualizado no iPhone, com internet e microfone liberado.');
   }
@@ -2111,6 +2300,8 @@ function exitDriveMode(spoken) {
       try {
         const utterance = new window.SpeechSynthesisUtterance('Modo direção encerrado.');
         utterance.lang = 'pt-BR';
+        const ptVoice = refreshPtVoice();
+        if (ptVoice) utterance.voice = ptVoice;
         synth.speak(utterance);
       } catch (error) { /* sem TTS */ }
     }
@@ -2134,4 +2325,4 @@ function setupVoice() {
   });
 }
 setupVoice();
-window.TriadeVoice = { parseVoiceCommand, parseVoiceConfirmCommand, startVoice, voiceSupported, enterDriveMode, exitDriveMode, driveState: () => ({ active: drive.active, phase: drive.phase, speaking: drive.speaking, savedCount: drive.savedCount, hasWakeLock: Boolean(drive.wakeLock) }), setConfirmTimeoutMs: ms => { voiceConfirmTimeoutMs = ms; } };
+window.TriadeVoice = { parseVoiceCommand, parseVoiceConfirmCommand, startVoice, voiceSupported, enterDriveMode, exitDriveMode, driveState: () => ({ active: drive.active, phase: drive.phase, speaking: drive.speaking, savedCount: drive.savedCount, hasWakeLock: Boolean(drive.wakeLock) }), setConfirmTimeoutMs: ms => { voiceConfirmTimeoutMs = ms; }, setVoiceWatchdogMs: ms => { voiceWatchdogMs = ms; }, isIOSDevice, isStandaloneApp, iosVoiceGuidance, primeSpeechSynthesis, driveSpeak };

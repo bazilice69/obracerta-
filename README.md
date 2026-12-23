@@ -58,7 +58,7 @@ Requisitos: Chrome no Android ou Safari atualizado no iPhone, internet ativa e p
 
 Se a escuta automática do comando não for liberada no aparelho, a tela de confirmação mostra no topo um botão grande **"Tocar e falar confirma"** — um toque e falar o comando, sem precisar rolar a tela até os botões manuais. Erros transitórios do microfone (comuns ao encadear duas escutas no Android) reiniciam a escuta automaticamente dentro da janela de 15 segundos.
 
-## Modo Direção (v11)
+## Modo Direção (v11, endurecido para iPhone na v12)
 
 Pensado para quem anda muito na rua/de carro e não quer parar para digitar — por exemplo, ao ver uma notinha fiscal perdida no carro. Toque em **Modo direção** (botão acima do "Falar lançamento"): abre uma tela gigante e minimalista, com um orbe de microfone enorme, texto mínimo e a tela mantida acesa (Wake Lock, quando o navegador permite).
 
@@ -78,7 +78,7 @@ Correção do layout que estourava a tela no celular: o gráfico de 12 meses for
 
 ## Atualizações e versão
 
-A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v11**) — é assim que se confere se a atualização chegou ao aparelho.
+A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v12**) — é assim que se confere se a atualização chegou ao aparelho.
 
 O service worker busca os arquivos principais (página, `app.js`, `styles.css`) primeiro na rede e só usa a cópia guardada quando está offline. Ao abrir o app, voltar para ele ou recuperar a internet, ele verifica se há versão nova; quando ela assume, a página recarrega uma única vez sozinha. Se houver um lançamento aberto na tela, nada é interrompido: aparece o aviso **"Nova versão disponível"** e a atualização entra ao tocar nele. Os dados salvos no aparelho não são apagados na atualização.
 
@@ -90,7 +90,19 @@ Login, permissões e persistência são simulados no navegador: os dados ficam n
 
 A marca fictícia **Tríade Obras** e seu monograma foram desenhados de forma original. A paleta usa vermelho, preto/grafite e branco como referência abstrata, sem reproduzir escudos ou ativos oficiais de clubes.
 
-## Uso no iPhone
+## Uso no iPhone (v12)
+
+No iPhone, todo navegador usa o Safari/WebKit por baixo — inclusive o Chrome. O reconhecimento de voz usa o **ditado da Apple** e a fala do sistema usa as vozes do aparelho. Passo a passo para o Cleber testar a voz e o Modo Direção:
+
+1. Abra o Tríade Obras na **aba do Safari** (não no Chrome) e entre com seu acesso.
+2. Toque em **Falar lançamento** ou **Modo direção** e **permita o microfone** quando o Safari pedir.
+3. Confira o ditado ligado: **Ajustes > Geral > Teclado > Ativar Ditado**, com o **iOS atualizado** e internet ativa.
+4. No Modo Direção, toque uma vez no orbe gigante e o resto é falado: lançamento, resumo, "confirma", "outro" ou "encerrar".
+5. Se o app aberto pelo **ícone da tela inicial não ouvir** (falha conhecida do iOS em PWA instalado), use a **aba do Safari** — é o caminho garantido. O sistema detecta o travamento, tenta de novo sozinho e mostra essa orientação na tela, sem travar.
+
+Defesas da v12 para o iOS: a fala do sistema é "acordada" no primeiro toque, a voz em português é escolhida assim que o iPhone entrega a lista de vozes, escuta travada em silêncio é detectada por watchdog e reiniciada, erros de microfone/ditado mostram orientação em português e o layout respeita notch e home indicator (safe areas).
+
+Limites no iPhone: o app precisa estar aberto na tela (não ouve com a tela bloqueada), a tela acesa no Modo Direção depende do iOS 16.4 ou mais novo e em ambiente muito barulhento o ditado pode errar — por isso o resumo é falado antes de salvar.
 
 - O projeto é uma PWA: no Safari, use **Compartilhar → Adicionar à Tela de Início** para criar o ícone da Tríade Obras.
 - A agenda permite baixar compromissos em `.ics` para adicionar ao Calendário do iPhone e abrir a rota da obra no Apple Maps.
