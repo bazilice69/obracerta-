@@ -1,6 +1,6 @@
 /* Versão do aplicativo exibida no login e no menu (conferir no aparelho
    se a atualização chegou). Subir junto com o CACHE_NAME do sw.js. */
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 
 const initialData = {
   projects: [
@@ -331,7 +331,7 @@ function personalPage() {
     <button class="secondary-button" data-family-action="next-month" aria-label="Próximo mês">${icon('chevronRight')}</button>
     <button class="secondary-button" data-family-action="this-month">Hoje</button>
     <span class="family-month-spacer"></span>
-    <button class="voice-inline-button" data-voice-start="familia">${icon('mic','icon icon-sm')} Falar lançamento</button><button class="primary-button small-primary" data-family-action="new-income">${icon('plus','icon icon-sm')} Receita</button>
+    <button class="voice-inline-button" data-voice-start="familia">${icon('mic','icon icon-sm')} Falar lançamento</button><button class="scan-inline-button" data-receipt-ai-open="familia">${icon('camera','icon icon-sm')} Ler nota com IA</button><button class="primary-button small-primary" data-family-action="new-income">${icon('plus','icon icon-sm')} Receita</button>
     <button class="primary-button small-primary" data-family-action="new-commitment">${icon('plus','icon icon-sm')} Compromisso</button>
     <button class="secondary-button" data-family-action="new-expense">${icon('plus','icon icon-sm')} Gasto avulso</button>
     <button class="secondary-button" data-family-action="plan-settings">Ajustes do plano</button>
@@ -723,7 +723,7 @@ function dashboardPage() {
   return `
     <section class="page-heading">
       <div><span class="eyebrow">PAINEL DE CONTROLE</span><h1>Bom dia, Cleber.</h1><p>Acompanhe o que importa nas suas obras hoje.</p></div>
-      <div class="button-row"><button class="secondary-button" data-action="report">${icon('download','icon icon-sm')} Exportar resumo</button><button class="voice-inline-button" data-voice-start="obra">${icon('mic','icon icon-sm')} Falar lançamento</button><button class="primary-button small-primary" data-action="new-expense">${icon('plus','icon icon-sm')} Registrar compra</button></div>
+      <div class="button-row"><button class="secondary-button" data-action="report">${icon('download','icon icon-sm')} Exportar resumo</button><button class="voice-inline-button" data-voice-start="obra">${icon('mic','icon icon-sm')} Falar lançamento</button><button class="scan-inline-button" data-receipt-ai-open="obra">${icon('camera','icon icon-sm')} Ler nota com IA</button><button class="primary-button small-primary" data-action="new-expense">${icon('plus','icon icon-sm')} Registrar compra</button></div>
     </section>
     <section class="command-hero">
       <div class="command-hero-main">
@@ -779,7 +779,7 @@ function quotesPage() {
 
 function expensesPage() {
  const expenses = state.data.expenses;
- return `<section class="page-heading"><div><span class="eyebrow">FLUXO DE CAIXA DA OBRA</span><h1>Despesas</h1><p>Registre compras na hora e nunca mais perca um gasto.</p></div><div class="button-row"><button class="secondary-button" data-action="report">${icon('download','icon icon-sm')} Exportar</button><button class="primary-button small-primary" data-action="new-expense">${icon('plus','icon icon-sm')} Registrar compra</button></div></section><section class="filters"><input class="search-field" placeholder="Buscar despesa ou fornecedor" /><select id="expense-project-filter" class="select-field"><option value="all">Todas as obras</option>${state.data.projects.map(project => `<option value="${project.id}">${esc(project.name)}</option>`).join('')}</select><select class="select-field"><option>Junho de 2026</option><option>Maio de 2026</option></select></section><article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>DATA</th><th>DESCRIÇÃO</th><th>OBRA</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody id="expense-table-body">${expenseRows(expenses)}</tbody></table></div></article>`;
+ return `<section class="page-heading"><div><span class="eyebrow">FLUXO DE CAIXA DA OBRA</span><h1>Despesas</h1><p>Registre compras na hora e nunca mais perca um gasto.</p></div><div class="button-row"><button class="secondary-button" data-action="report">${icon('download','icon icon-sm')} Exportar</button><button class="scan-inline-button" data-receipt-ai-open="obra">${icon('camera','icon icon-sm')} Ler nota com IA</button><button class="primary-button small-primary" data-action="new-expense">${icon('plus','icon icon-sm')} Registrar compra</button></div></section><section class="filters"><input class="search-field" placeholder="Buscar despesa ou fornecedor" /><select id="expense-project-filter" class="select-field"><option value="all">Todas as obras</option>${state.data.projects.map(project => `<option value="${project.id}">${esc(project.name)}</option>`).join('')}</select><select class="select-field"><option>Junho de 2026</option><option>Maio de 2026</option></select></section><article class="card data-table-card"><div class="data-table-wrap"><table class="data-table"><thead><tr><th>DATA</th><th>DESCRIÇÃO</th><th>OBRA</th><th>CATEGORIA</th><th>PAGAMENTO</th><th>VALOR</th></tr></thead><tbody id="expense-table-body">${expenseRows(expenses)}</tbody></table></div></article>`;
 }
 function expenseRows(expenses) { return expenses.map(expense => `<tr><td>${esc(expense.date)}</td><td class="description-cell"><b>${esc(expense.description)}</b><small>${esc(expense.supplier)}</small></td><td>${projectById(expense.projectId)?.name || 'Sem obra'}</td><td><span class="category-tag">${esc(expense.category)}</span></td><td>${esc(expense.payment)}</td><td class="amount-negative">- ${currency(expense.amount)}</td></tr>`).join(''); }
 
@@ -2313,6 +2313,337 @@ document.addEventListener('visibilitychange', () => {
   if (!drive.active) return;
   if (document.visibilityState === 'visible') driveRequestWakeLock();
 });
+
+/* ===== Demo IA: leitura de foto da nota (v13) =====
+   Demonstração simulada com notas de exemplo renderizadas na UI:
+   a extração é conhecida e conferível, e o lançamento salvo é real
+   (obra ou família). NÃO há IA real nem backend nesta versão — a
+   leitura automática de qualquer foto entra na versão com IA
+   conectada (chave fora do site). Foto própria: preview + campos
+   editáveis para preenchimento/conferência manual, sem inventar
+   valores. Amanda só vê cenários e destino da família. */
+const RECEIPT_AI_SCENARIOS = [
+  {
+    id: 'material-obra', scope: 'obra', title: 'Nota de material de obra', hint: 'Depósito · porcelanato e argamassa',
+    supplier: 'Casa Forte Materiais', category: 'Material', payment: 'Pix', confidence: 98,
+    description: 'Material de revestimento (nota lida por IA — demo)',
+    items: [
+      { description: 'Porcelanato acetinado 60x60 (cx)', qty: 12, unit: 189.90 },
+      { description: 'Argamassa ACIII 20kg', qty: 18, unit: 32.50 },
+      { description: 'Rejunte flexível 5kg', qty: 5, unit: 24.90 },
+      { description: 'Espaçador nivelador (pct)', qty: 4, unit: 18.75 },
+    ],
+  },
+  {
+    id: 'mercado-familia', scope: 'familia', title: 'Cupom de mercado', hint: 'Família · compra do mês',
+    supplier: 'Mercado Bom Preço', category: 'Mercado', payment: 'Cartão pessoal', confidence: 97,
+    description: 'Mercado (cupom lido por IA — demo)',
+    items: [
+      { description: 'Arroz tipo 1 · 5kg', qty: 1, unit: 32.90 },
+      { description: 'Feijão carioca · 1kg', qty: 4, unit: 8.49 },
+      { description: 'Leite integral · 1L', qty: 12, unit: 5.79 },
+      { description: 'Café torrado · 500g', qty: 2, unit: 18.90 },
+      { description: 'Frango inteiro · kg', qty: 3, unit: 14.99 },
+    ],
+  },
+  {
+    id: 'combustivel-familia', scope: 'familia', title: 'Nota do posto', hint: 'Família · combustível',
+    supplier: 'Posto Estrada Real', category: 'Combustível', payment: 'Cartão pessoal', confidence: 96,
+    description: 'Combustível (nota lida por IA — demo)',
+    items: [
+      { description: 'Gasolina comum · litro', qty: 40, unit: 6.19 },
+      { description: 'Aditivo para combustível', qty: 1, unit: 39.90 },
+    ],
+  },
+];
+const receiptAi = { timers: [], draft: null, photoUrl: '' };
+const receiptAiRound = value => Math.round(Number(value || 0) * 100) / 100;
+const receiptAiItemsTotal = items => receiptAiRound((items || []).reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.unit || 0), 0));
+function receiptAiClearTimers() { receiptAi.timers.forEach(timer => clearTimeout(timer)); receiptAi.timers = []; }
+function receiptAiScenarios() {
+  return state.user.role === 'admin' ? RECEIPT_AI_SCENARIOS : RECEIPT_AI_SCENARIOS.filter(scenario => scenario.scope === 'familia');
+}
+function receiptAiHead(subtitle) {
+  return `<div class="modal-head"><div><span class="receipt-ai-badge">${icon('spark', 'icon icon-sm')} Demonstração</span><h2>Ler nota com IA</h2><p>${esc(subtitle)}</p></div><button class="modal-close" data-receipt-ai-close aria-label="Fechar">${icon('x')}</button></div>`;
+}
+function openReceiptAi(context) {
+  receiptAiClearTimers();
+  const isAdmin = state.user.role === 'admin';
+  const cards = receiptAiScenarios().map(scenario => `
+    <button type="button" class="receipt-ai-scenario" data-receipt-ai-scenario="${scenario.id}">
+      <span class="receipt-ai-scenario-icon">${icon(scenario.scope === 'obra' ? 'building' : 'receipt')}</span>
+      <span class="receipt-ai-scenario-copy"><b>${esc(scenario.title)}</b><small>${esc(scenario.hint)}</small><small>${esc(scenario.supplier)} · ${currency(receiptAiItemsTotal(scenario.items))}</small></span>
+      <span class="receipt-ai-scenario-go">${icon('arrowRight', 'icon icon-sm')}</span>
+    </button>`).join('');
+  openModal(`<div class="receipt-ai">
+    ${receiptAiHead(isAdmin ? 'Aponte para a nota e o lançamento nasce preenchido: fornecedor, itens, total e destino. Você só confere e confirma.' : 'Aponte para o cupom e o gasto da família nasce preenchido. Você só confere e confirma.')}
+    <div class="receipt-ai-grid">
+      <div>
+        <p class="receipt-ai-label">Experimente com uma nota de exemplo</p>
+        <div class="receipt-ai-scenarios">${cards}</div>
+      </div>
+      <div>
+        <p class="receipt-ai-label">Ou use a sua nota</p>
+        <div class="receipt-ai-photo-actions">
+          <label class="receipt-ai-photo-button">${icon('camera')} Fotografar a nota<input type="file" accept="image/*" capture="environment" data-receipt-ai-photo hidden /></label>
+          <label class="receipt-ai-photo-button secondary">${icon('paperclip')} Escolher foto<input type="file" accept="image/*" data-receipt-ai-photo hidden /></label>
+        </div>
+        <p class="receipt-ai-note">Nesta demonstração, a leitura automática funciona nas notas de exemplo. Com a sua foto, você confere e completa os campos — a leitura de qualquer foto entra na versão com IA conectada.</p>
+      </div>
+    </div>
+    <div class="modal-footer"><button type="button" class="secondary-button" data-receipt-ai-close>Fechar</button></div>
+  </div>`);
+  bindReceiptAiCommon();
+  document.querySelectorAll('[data-receipt-ai-scenario]').forEach(button => button.addEventListener('click', () => {
+    const scenario = receiptAiScenarios().find(item => item.id === button.dataset.receiptAiScenario);
+    if (scenario) receiptAiStartScan({ scenario });
+  }));
+  document.querySelectorAll('[data-receipt-ai-photo]').forEach(input => input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (receiptAi.photoUrl) URL.revokeObjectURL(receiptAi.photoUrl);
+    receiptAi.photoUrl = URL.createObjectURL(file);
+    receiptAiStartScan({ photoUrl: receiptAi.photoUrl, photoName: file.name, context });
+  }));
+}
+function bindReceiptAiCommon() {
+  document.querySelectorAll('[data-receipt-ai-close]').forEach(button => button.addEventListener('click', () => { receiptAiClearTimers(); closeModal(); }));
+}
+function receiptAiPaperHtml(scenario) {
+  const total = receiptAiItemsTotal(scenario.items);
+  const rows = scenario.items.map(item => `<div class="receipt-paper-row" data-scan-field="items"><span>${esc(item.description)}<small>${item.qty} × ${currency(item.unit)}</small></span><b>${currency(receiptAiRound(item.qty * item.unit))}</b></div>`).join('');
+  return `<div class="receipt-paper" aria-label="Nota de exemplo">
+    <div class="receipt-paper-head" data-scan-field="supplier"><b>${esc(scenario.supplier.toUpperCase())}</b><small>CUPOM DE DEMONSTRAÇÃO · SEM VALOR FISCAL</small></div>
+    <div class="receipt-paper-meta" data-scan-field="date"><span>Data: ${esc(dateLabelFromISO(todayISO()))}</span><span>${esc(scenario.payment)}</span></div>
+    <div class="receipt-paper-items">${rows}</div>
+    <div class="receipt-paper-total" data-scan-field="total"><span>TOTAL</span><b>${currency(total)}</b></div>
+    <div class="receipt-paper-barcode" aria-hidden="true"></div>
+    <small class="receipt-paper-foot">Obrigado pela preferência</small>
+  </div>`;
+}
+function receiptAiStartScan(source) {
+  receiptAiClearTimers();
+  const scenario = source.scenario || null;
+  const isAdmin = state.user.role === 'admin';
+  const draft = scenario ? {
+    supplier: scenario.supplier, dateISO: todayISO(), payment: scenario.payment, category: scenario.category,
+    description: scenario.description, items: structuredClone(scenario.items),
+    total: receiptAiItemsTotal(scenario.items), confidence: scenario.confidence,
+    destination: scenario.scope === 'obra' && isAdmin ? String(state.selectedProjectId || state.data.projects[0]?.id || '') : 'familia',
+    scope: scenario.scope, simulated: true,
+  } : {
+    supplier: '', dateISO: todayISO(), payment: 'Pix', category: source.context === 'obra' && isAdmin ? 'Material' : 'Mercado',
+    description: '', items: [{ description: '', qty: 1, unit: 0 }], total: 0, confidence: null,
+    destination: source.context === 'obra' && isAdmin ? String(state.selectedProjectId || state.data.projects[0]?.id || '') : 'familia',
+    scope: source.context === 'obra' && isAdmin ? 'obra' : 'familia', simulated: false, photoName: source.photoName || '',
+  };
+  receiptAi.draft = draft;
+  const visual = scenario ? receiptAiPaperHtml(scenario)
+    : `<div class="receipt-photo-wrap"><img src="${esc(source.photoUrl)}" alt="Foto da nota enviada" /></div>`;
+  openModal(`<div class="receipt-ai">
+    ${receiptAiHead(scenario ? 'Lendo a nota de exemplo…' : 'Sua foto entrou. Na versão com IA conectada, a leitura é automática; aqui você confere e completa.')}
+    <div class="receipt-scan-stage">
+      <div class="receipt-scan-visual">${visual}<span class="receipt-scan-line" aria-hidden="true"></span><span class="receipt-scan-corners" aria-hidden="true"></span></div>
+      <div class="receipt-scan-side">
+        <p class="receipt-scan-step" data-receipt-ai-step>Lendo a nota…</p>
+        <div class="receipt-scan-progress"><i data-receipt-ai-progress></i></div>
+        <ul class="receipt-scan-checks">
+          <li data-receipt-ai-check="supplier">${icon('check', 'icon icon-sm')} Fornecedor</li>
+          <li data-receipt-ai-check="date">${icon('check', 'icon icon-sm')} Data e pagamento</li>
+          <li data-receipt-ai-check="items">${icon('check', 'icon icon-sm')} Itens da nota</li>
+          <li data-receipt-ai-check="total">${icon('check', 'icon icon-sm')} Total conferido</li>
+        </ul>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="secondary-button" data-receipt-ai-back>Voltar</button>
+      <button type="button" class="primary-button small-primary" data-receipt-ai-skip>Pular leitura</button>
+    </div>
+  </div>`);
+  bindReceiptAiCommon();
+  const finish = () => { receiptAiClearTimers(); receiptAiConfirm(); };
+  document.querySelector('[data-receipt-ai-skip]')?.addEventListener('click', finish);
+  document.querySelector('[data-receipt-ai-back]')?.addEventListener('click', () => { receiptAiClearTimers(); openReceiptAi(draft.scope); });
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) { finish(); return; }
+  const steps = [
+    ['supplier', 'Identificando o fornecedor…', 24],
+    ['date', 'Lendo data e pagamento…', 48],
+    ['items', 'Identificando os itens…', 76],
+    ['total', 'Conferindo o total…', 100],
+  ];
+  steps.forEach(([field, label, percent], index) => {
+    receiptAi.timers.push(setTimeout(() => {
+      const stepEl = document.querySelector('[data-receipt-ai-step]');
+      if (!stepEl) return;
+      stepEl.textContent = label;
+      const bar = document.querySelector('[data-receipt-ai-progress]');
+      if (bar) bar.style.width = `${percent}%`;
+      document.querySelectorAll(`[data-scan-field="${field}"]`).forEach(el => el.classList.add('scan-hit'));
+      document.querySelector(`[data-receipt-ai-check="${field}"]`)?.classList.add('done');
+    }, 450 + index * 560));
+  });
+  receiptAi.timers.push(setTimeout(finish, 450 + steps.length * 560 + 350));
+}
+function receiptAiCategoryOptions(destination, selected) {
+  const categories = destination === 'familia' ? FAMILY_CATEGORIES.map(item => item.name) : ['Material', 'Mão de obra', 'Serviço', 'Logística', 'Imposto'];
+  return categories.map(category => `<option ${category === selected ? 'selected' : ''}>${esc(category)}</option>`).join('');
+}
+function receiptAiDuplicate(draft) {
+  const supplier = voiceNormalize(draft.supplier || '');
+  if (!supplier || !(draft.total > 0)) return null;
+  const same = entry => Math.abs(Number(entry.amount || 0) - draft.total) < 0.005
+    && (entry.dateISO === draft.dateISO || entry.date === dateLabelFromISO(draft.dateISO))
+    && voiceNormalize(entry.supplier || entry.description || '').includes(supplier);
+  return state.data.expenses.find(same) || (state.data.personalExpenses || []).find(same) || null;
+}
+function receiptAiConfirm() {
+  const draft = receiptAi.draft;
+  if (!draft) return;
+  const isAdmin = state.user.role === 'admin';
+  if (!isAdmin) draft.destination = 'familia';
+  const destinationOptions = isAdmin
+    ? `${state.data.projects.map(project => `<option value="${project.id}" ${String(project.id) === String(draft.destination) ? 'selected' : ''}>Obra · ${esc(project.name)}</option>`).join('')}<option value="familia" ${draft.destination === 'familia' ? 'selected' : ''}>Família · planejamento do casal</option>`
+    : '<option value="familia" selected>Família · planejamento do casal</option>';
+  const payments = ['Pix', 'Dinheiro', 'Cartão pessoal', 'Cartão final 2184', 'Débito automático', 'Boleto'];
+  const itemRows = draft.items.map((item, index) => `
+    <div class="receipt-ai-item" data-receipt-ai-item="${index}">
+      <label class="receipt-ai-item-desc">Item<input name="item-description" value="${esc(item.description)}" placeholder="Descrição do item" /></label>
+      <label>Qtd<input name="item-qty" type="number" min="0" step="0.01" value="${item.qty}" /></label>
+      <label>Valor unit. (R$)<input name="item-unit" type="number" min="0" step="0.01" value="${Number(item.unit).toFixed(2)}" /></label>
+      <span class="receipt-ai-item-total" data-receipt-ai-line-total>${currency(receiptAiRound(item.qty * item.unit))}</span>
+      <button type="button" class="receipt-ai-item-remove" data-receipt-ai-remove="${index}" aria-label="Remover item">${icon('x', 'icon icon-sm')}</button>
+    </div>`).join('');
+  openModal(`<div class="receipt-ai">
+    ${receiptAiHead(draft.simulated ? 'Confira o que a leitura encontrou. Ajuste o que precisar — nada é salvo sem a sua confirmação.' : 'Complete e confira os dados da sua nota. Nada é salvo sem a sua confirmação.')}
+    ${draft.confidence ? `<div class="receipt-ai-confidence">${icon('spark', 'icon icon-sm')}<span>Leitura com <b>${draft.confidence}% de confiança</b> · total conferido com a soma dos itens</span></div>` : `<div class="receipt-ai-confidence manual">${icon('camera', 'icon icon-sm')}<span>Foto recebida${draft.photoName ? `: <b>${esc(draft.photoName)}</b>` : ''} · preenchimento manual nesta demonstração</span></div>`}
+    <form id="receipt-ai-form" class="form-grid receipt-ai-form">
+      <label>Fornecedor<input name="supplier" value="${esc(draft.supplier)}" placeholder="Ex.: Casa Forte Materiais" required /></label>
+      <label>Data<input name="dateISO" type="date" value="${esc(draft.dateISO)}" required /></label>
+      <label class="full">Descrição do lançamento<input name="description" value="${esc(draft.description)}" placeholder="Ex.: Material de revestimento" required /></label>
+      <div class="full receipt-ai-items-head"><span>Itens da nota</span><button type="button" class="family-inline-link" data-receipt-ai-add-item>${icon('plus', 'icon icon-sm')} Adicionar item</button></div>
+      <div class="full receipt-ai-items">${itemRows}</div>
+      <div class="full receipt-ai-total-check" data-receipt-ai-total-check role="status"></div>
+      <div class="full receipt-ai-duplicate" data-receipt-ai-duplicate role="alert" hidden></div>
+      <label>Total da nota (R$)<input name="total" type="number" min="0" step="0.01" value="${draft.total ? Number(draft.total).toFixed(2) : ''}" placeholder="0,00" required /></label>
+      <label>Forma de pagamento<select name="payment">${payments.map(payment => `<option ${payment === draft.payment ? 'selected' : ''}>${esc(payment)}</option>`).join('')}</select></label>
+      <label>Destino<select name="destination" ${isAdmin ? '' : 'disabled'}>${destinationOptions}</select></label>
+      <label>Categoria sugerida<select name="category">${receiptAiCategoryOptions(draft.destination, draft.category)}</select></label>
+      ${isAdmin ? '' : `<div class="voice-note full"><b class="voice-note-icon">${icon('lock')}</b><span>Este lançamento fica somente no planejamento da família.</span></div>`}
+      <div class="modal-footer full">
+        <button type="button" class="secondary-button" data-receipt-ai-back>Voltar</button>
+        <button type="button" class="secondary-button" data-receipt-ai-close>Cancelar</button>
+        <button class="primary-button small-primary" type="submit">${icon('check', 'icon icon-sm')} Confirmar e salvar</button>
+      </div>
+    </form>
+  </div>`);
+  bindReceiptAiCommon();
+  const form = document.getElementById('receipt-ai-form');
+  const readDraft = () => {
+    const data = new FormData(form);
+    const items = [...form.querySelectorAll('[data-receipt-ai-item]')].map(row => ({
+      description: row.querySelector('[name="item-description"]').value.trim(),
+      qty: parseAmount(row.querySelector('[name="item-qty"]').value),
+      unit: parseAmount(row.querySelector('[name="item-unit"]').value),
+    })).filter(item => item.description || item.qty * item.unit > 0);
+    return {
+      ...draft,
+      supplier: String(data.get('supplier') || '').trim(),
+      dateISO: String(data.get('dateISO') || todayISO()),
+      description: String(data.get('description') || '').trim(),
+      total: receiptAiRound(parseAmount(data.get('total'))),
+      payment: String(data.get('payment') || 'Pix'),
+      destination: isAdmin ? String(data.get('destination') || 'familia') : 'familia',
+      category: String(data.get('category') || ''),
+      items,
+    };
+  };
+  const refresh = () => {
+    form.querySelectorAll('[data-receipt-ai-item]').forEach(row => {
+      const qty = parseAmount(row.querySelector('[name="item-qty"]').value);
+      const unit = parseAmount(row.querySelector('[name="item-unit"]').value);
+      row.querySelector('[data-receipt-ai-line-total]').textContent = currency(receiptAiRound(qty * unit));
+    });
+    const current = readDraft();
+    const sum = receiptAiItemsTotal(current.items);
+    const check = form.querySelector('[data-receipt-ai-total-check]');
+    if (current.items.length && Math.abs(sum - current.total) < 0.005) {
+      check.className = 'full receipt-ai-total-check ok';
+      check.innerHTML = `${icon('check', 'icon icon-sm')} Soma dos itens confere com o total: <b>${currency(sum)}</b>`;
+    } else if (current.items.length) {
+      check.className = 'full receipt-ai-total-check warn';
+      check.innerHTML = `${icon('alert', 'icon icon-sm')} Soma dos itens: <b>${currency(sum)}</b> · total informado: <b>${currency(current.total)}</b> · diferença de <b>${currency(Math.abs(sum - current.total))}</b>. <button type="button" class="family-inline-link" data-receipt-ai-use-sum>Usar a soma dos itens</button>`;
+      check.querySelector('[data-receipt-ai-use-sum]')?.addEventListener('click', () => { form.querySelector('[name="total"]').value = sum.toFixed(2); refresh(); });
+    } else {
+      check.className = 'full receipt-ai-total-check warn';
+      check.textContent = 'Adicione ao menos um item para conferir o total.';
+    }
+    const duplicate = receiptAiDuplicate(current);
+    const duplicateBox = form.querySelector('[data-receipt-ai-duplicate]');
+    duplicateBox.hidden = !duplicate;
+    if (duplicate) duplicateBox.innerHTML = `${icon('alert', 'icon icon-sm')} Possível duplicidade: já existe lançamento de <b>${currency(duplicate.amount)}</b> em <b>${esc(duplicate.date)}</b> para este fornecedor. Confira antes de salvar de novo.`;
+  };
+  form.addEventListener('input', refresh);
+  form.querySelector('[name="destination"]')?.addEventListener('change', event => {
+    const categorySelect = form.querySelector('[name="category"]');
+    const keep = categorySelect.value;
+    categorySelect.innerHTML = receiptAiCategoryOptions(event.target.value, keep);
+    refresh();
+  });
+  form.querySelector('[data-receipt-ai-add-item]')?.addEventListener('click', () => {
+    receiptAi.draft = readDraft();
+    receiptAi.draft.items.push({ description: '', qty: 1, unit: 0 });
+    receiptAiConfirm();
+  });
+  form.querySelectorAll('[data-receipt-ai-remove]').forEach(button => button.addEventListener('click', () => {
+    receiptAi.draft = readDraft();
+    receiptAi.draft.items.splice(Number(button.dataset.receiptAiRemove), 1);
+    if (!receiptAi.draft.items.length) receiptAi.draft.items.push({ description: '', qty: 1, unit: 0 });
+    receiptAiConfirm();
+  }));
+  form.querySelector('[data-receipt-ai-back]')?.addEventListener('click', () => openReceiptAi(draft.scope));
+  refresh();
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const current = readDraft();
+    if (!current.supplier || !current.description || !(current.total > 0)) { toast('Confira fornecedor, descrição e um total maior que zero.'); return; }
+    if (current.destination !== 'familia') {
+      if (!isAdmin) { toast('Este perfil só lança na área da família.'); return; }
+      const project = projectById(current.destination);
+      if (!project) { toast('Escolha uma obra válida para salvar.'); return; }
+      state.data.expenses.unshift({
+        id: Date.now(), date: dateLabelFromISO(current.dateISO), dateISO: current.dateISO, projectId: project.id,
+        description: current.description, supplier: current.supplier, category: current.category,
+        payment: current.payment, amount: current.total, items: current.items, receiptAiDemo: true,
+      });
+      project.spent += current.total;
+      project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100));
+      state.selectedProjectId = project.id;
+      save(); closeModal(); navigate('despesas');
+      toast(`Nota de ${currency(current.total)} lançada em ${project.name}.`);
+    } else {
+      ensureFamilyData();
+      const monthKey = String(current.dateISO).slice(0, 7);
+      state.data.personalExpenses.unshift({
+        id: Date.now(), person: state.user.role === 'personal' ? 'Amanda' : 'Cleber',
+        amount: current.total, category: current.category, description: current.description,
+        supplier: current.supplier, payment: current.payment, dateISO: current.dateISO,
+        date: dateLabelFromISO(current.dateISO), monthKey, items: current.items, receiptAiDemo: true,
+      });
+      state.familyMonth = monthKey;
+      save(); closeModal(); navigate('pessoal');
+      toast(`Nota de ${currency(current.total)} lançada no planejamento da família.`);
+    }
+  });
+}
+function setupReceiptAi() {
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-receipt-ai-open]');
+    if (trigger) { event.preventDefault(); openReceiptAi(trigger.dataset.receiptAiOpen || ''); }
+  });
+}
+setupReceiptAi();
+window.TriadeReceiptAi = { open: openReceiptAi, scenarios: () => receiptAiScenarios().map(scenario => ({ id: scenario.id, scope: scenario.scope, total: receiptAiItemsTotal(scenario.items) })), itemsTotal: receiptAiItemsTotal };
 
 function setupVoice() {
   const fab = document.getElementById('voice-fab');

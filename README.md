@@ -72,13 +72,24 @@ Trava anti-eco: a escuta só começa depois que a fala do sistema termina, para 
 
 Segurança e limites honestos: use com o celular no suporte, olhos na rua; se precisar olhar ou tocar, pare o carro. O navegador exige o app aberto na tela — o modo direção **não funciona com a tela bloqueada nem em segundo plano** — e precisa de internet e microfone liberado (Chrome no Android ou Safari atualizado no iPhone). Em local muito barulhento, o reconhecimento pode errar; é para isso que existe o resumo falado antes de salvar.
 
+## Demo IA: ler nota com IA (v13)
+
+Botão **Ler nota com IA** no painel, em Despesas e no Planejamento da família. O fluxo demonstra como a leitura automática vai funcionar:
+
+1. Escolher uma nota de exemplo (material de obra, cupom de mercado ou nota do posto) — ou fotografar/escolher uma foto própria.
+2. Animação de leitura varre a nota e destaca fornecedor, data/pagamento, itens e total, com etapas e progresso (dá para pular).
+3. Tela de conferência com tudo preenchido e editável: fornecedor, data, descrição, itens (quantidade × valor unitário), total, pagamento, categoria sugerida e destino (obra selecionável para o Cleber; família travado para a Amanda). Mostra a confiança da leitura, valida se a soma dos itens confere com o total (e avisa a diferença ao editar) e alerta possível duplicidade (mesmo fornecedor, valor e data já lançados).
+4. Confirmar salva de verdade: despesa na obra escolhida (atualizando gasto/progresso) ou gasto no planejamento da família. Nada é salvo sem confirmação.
+
+**Limite honesto:** é uma demonstração simulada — a leitura automática funciona nas notas de exemplo embutidas, cuja extração é conhecida. Com foto própria, a imagem aparece e os campos são completados/conferidos manualmente; o sistema não inventa valores. A leitura real de qualquer foto exige IA conectada via backend (a chave da IA nunca fica no site público) e entra junto com login real/sincronização. A tela traz o selo "Demonstração".
+
 ## Layout mobile (v10)
 
 Correção do layout que estourava a tela no celular: o gráfico de 12 meses forçava a página da família a 548px em qualquer aparelho (colunas com largura mínima do conteúdo), as tabelas de 560–700px e o calendário da agenda exigiam arrastar para o lado. Agora os gráficos encolhem de verdade, as tabelas viram cartões empilhados no celular, os dias da agenda empilham, as abas da obra cabem inteiras e nenhum elemento essencial fica fora da tela nas larguras de 320 a 430px (auditoria automatizada de overflow em todas as telas).
 
 ## Atualizações e versão
 
-A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v12**) — é assim que se confere se a atualização chegou ao aparelho.
+A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v13**) — é assim que se confere se a atualização chegou ao aparelho.
 
 O service worker busca os arquivos principais (página, `app.js`, `styles.css`) primeiro na rede e só usa a cópia guardada quando está offline. Ao abrir o app, voltar para ele ou recuperar a internet, ele verifica se há versão nova; quando ela assume, a página recarrega uma única vez sozinha. Se houver um lançamento aberto na tela, nada é interrompido: aparece o aviso **"Nova versão disponível"** e a atualização entra ao tocar nele. Os dados salvos no aparelho não são apagados na atualização.
 
