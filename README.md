@@ -56,6 +56,14 @@ Exemplos que funcionam:
 
 Requisitos: Chrome no Android ou Safari atualizado no iPhone, internet ativa e permissão de microfone liberada para o site. Em navegador sem reconhecimento de voz, o mesmo fluxo aceita a frase digitada. O perfil da Amanda só lança por voz na área da família.
 
+Se a escuta automática do comando não for liberada no aparelho, a tela de confirmação mostra no topo um botão grande **"Tocar e falar confirma"** — um toque e falar o comando, sem precisar rolar a tela até os botões manuais. Erros transitórios do microfone (comuns ao encadear duas escutas no Android) reiniciam a escuta automaticamente dentro da janela de 15 segundos.
+
+## Atualizações e versão
+
+A versão em uso aparece no rodapé da tela de login e junto da marca no topo do menu (ex.: **Tríade Obras · v9**) — é assim que se confere se a atualização chegou ao aparelho.
+
+O service worker busca os arquivos principais (página, `app.js`, `styles.css`) primeiro na rede e só usa a cópia guardada quando está offline. Ao abrir o app, voltar para ele ou recuperar a internet, ele verifica se há versão nova; quando ela assume, a página recarrega uma única vez sozinha. Se houver um lançamento aberto na tela, nada é interrompido: aparece o aviso **"Nova versão disponível"** e a atualização entra ao tocar nele. Os dados salvos no aparelho não são apagados na atualização.
+
 ## Limites deste protótipo
 
 Login, permissões e persistência são simulados no navegador: os dados ficam no `localStorage` de cada aparelho, sem sincronização entre os celulares do casal e sem backend. A versão real deve usar backend, banco de dados, autenticação segura e regras de autorização no servidor para impedir acesso indevido mesmo por URL direta.

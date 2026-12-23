@@ -1588,3 +1588,42 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .voice-fab-ring, .voice-ring, .voice-orb-core, .voice-bars i, .voice-command-bar.listening .voice-command-icon, .voice-command-bar.listening .voice-command-icon::after { animation: none !important; }
 }
+
+/* ===== v9: versão visível, aviso de atualização e botão grande de voz ===== */
+.app-version {
+  margin-top: 4px; padding: 2px 10px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase; color: rgba(148,184,224,.5);
+}
+.app-update-banner {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 400;
+  display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 28px);
+  padding: 12px 14px 12px 18px; border-radius: 18px; color: #eaf6ff;
+  border: 1px solid rgba(103,232,249,.55);
+  background: linear-gradient(135deg, rgba(8,47,73,.96), rgba(12,74,110,.94) 55%, rgba(49,46,129,.94));
+  box-shadow: 0 22px 48px rgba(0,0,0,.55), 0 0 30px rgba(34,211,238,.35), inset 0 1px 0 rgba(255,255,255,.18);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.app-update-banner span { display: grid; gap: 1px; min-width: 0; }
+.app-update-banner b { font-size: 14px; }
+.app-update-banner small { color: #a9cbe4; font-size: 12px; }
+.app-update-banner button {
+  flex: 0 0 auto; min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(207,250,254,.7); color: #04222e; font-size: 13.5px; font-weight: 900;
+  background: linear-gradient(135deg, #67e8f9, #22d3ee 55%, #818cf8 130%);
+  box-shadow: 0 10px 24px rgba(34,211,238,.4);
+}
+.app-update-banner button:active { transform: scale(.97); }
+
+/* Quando a escuta automática não está ativa, o botão de falar vira o
+   caminho principal: grande, largura total, no topo da confirmação. */
+.voice-command-bar.idle, .voice-command-bar.error { flex-wrap: wrap; }
+.voice-command-bar.idle .voice-command-toggle,
+.voice-command-bar.error .voice-command-toggle {
+  flex: 1 1 100%; min-height: 54px; margin-top: 4px; font-size: 15.5px; font-weight: 900;
+  color: #04222e; border-color: rgba(207,250,254,.75);
+  background: linear-gradient(135deg, #67e8f9, #22d3ee 55%, #818cf8 130%);
+  box-shadow: 0 12px 28px rgba(34,211,238,.38), inset 0 1px 0 rgba(255,255,255,.5);
+}
+.voice-command-bar.idle .voice-command-toggle:hover,
+.voice-command-bar.error .voice-command-toggle:hover { color: #04222e; filter: brightness(1.06); }

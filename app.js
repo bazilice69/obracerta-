@@ -1,3 +1,7 @@
+/* Versão do aplicativo exibida no login e no menu (conferir no aparelho
+   se a atualização chegou). Subir junto com o CACHE_NAME do sw.js. */
+const APP_VERSION = 'v9';
+
 const initialData = {
   projects: [
     { id: 1, name: 'Residência Família Nunes', address: 'Vila Mariana · São Paulo/SP', client: 'Mariana Nunes', budget: 68500, spent: 42280, progress: 62, status: 'Em andamento', tone: 'dark', deadline: '18 jul 2026' },
@@ -655,8 +659,8 @@ function applyUserAccess() {
        <button class="nav-item personal-nav" data-page="pessoal"><span class="nav-icon">${icon('users')}</span> Financeiro pessoal</button>`
     : `<button class="nav-item" data-page="pessoal"><span class="nav-icon">${icon('users')}</span> Planejamento da família</button>`;
   bottom.innerHTML = isAdmin
-    ? `<button class="nav-item" data-page="configuracoes"><span class="nav-icon">${icon('settings')}</span> Configurações</button><div class="help-card"><span class="help-icon">${icon('help')}</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div>`
-    : `<div class="personal-lock"><span class="personal-lock-icon">${icon('lock')}</span><div><b>Acesso pessoal</b><small>Você não vê dados de obras.</small></div></div><div class="help-card"><span class="help-icon">${icon('help')}</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div>`;
+    ? `<button class="nav-item" data-page="configuracoes"><span class="nav-icon">${icon('settings')}</span> Configurações</button><div class="help-card"><span class="help-icon">${icon('help')}</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div><div class="app-version">Tríade Obras · ${APP_VERSION}</div>`
+    : `<div class="personal-lock"><span class="personal-lock-icon">${icon('lock')}</span><div><b>Acesso pessoal</b><small>Você não vê dados de obras.</small></div></div><div class="help-card"><span class="help-icon">${icon('help')}</span><div><b>Precisa de ajuda?</b><small>Fale com o suporte</small></div></div><div class="app-version">Tríade Obras · ${APP_VERSION}</div>`;
   const bottomNav = document.getElementById('bottom-nav');
   if (bottomNav) {
     bottomNav.innerHTML = isAdmin
@@ -894,8 +898,66 @@ function downloadSummaryExcel() { const rows = [['RESUMO FINANCEIRO PROFISSIONAL
 
 
 // PWA, recursos iPhone e relatórios com acabamento de planilha
+/* Atualização do PWA: quando uma versão nova assume o controle, a
+   página recarrega UMA vez para rodar o código novo (antes ela ficava
+   com o JS antigo na memória e a novidade "não entrava"). Se houver
+   um modal/lançamento aberto, não interrompe: mostra o aviso
+   "Nova versão disponível" e a pessoa atualiza tocando nele.
+   Trava anti-loop: no máximo um recarregamento automático por minuto. */
+let appUpdateReloading = false;
+function appModalOpen() { return Boolean(document.querySelector('#modal-root .modal-backdrop')); }
+function showAppUpdateBanner() {
+  if (document.getElementById('app-update-banner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'app-update-banner';
+  banner.className = 'app-update-banner';
+  banner.setAttribute('role', 'status');
+  banner.innerHTML = `<span><b>Nova versão disponível</b><small>Toque para atualizar sem perder seus dados.</small></span><button type="button" id="app-update-button">Atualizar</button>`;
+  document.body.appendChild(banner);
+  document.getElementById('app-update-button').addEventListener('click', () => reloadForAppUpdate(true));
+}
+function reloadForAppUpdate(force) {
+  if (appUpdateReloading) return;
+  if (!force && appModalOpen()) { showAppUpdateBanner(); return; }
+  if (!force) {
+    try {
+      const last = Number(sessionStorage.getItem('triade-update-reload-at') || 0);
+      if (Date.now() - last < 60000) { showAppUpdateBanner(); return; }
+      sessionStorage.setItem('triade-update-reload-at', String(Date.now()));
+    } catch (error) { /* sessionStorage indisponível: segue o reload único */ }
+  }
+  appUpdateReloading = true;
+  window.location.reload();
+}
+function setupServiceWorkerUpdates() {
+  if (!('serviceWorker' in navigator)) return;
+  // Primeira instalação (página ainda sem controlador) não recarrega;
+  // qualquer troca de versão depois disso, sim — inclusive na mesma
+  // sessão em que o app foi instalado/aberto pela primeira vez.
+  let awaitingFirstController = !navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (awaitingFirstController) { awaitingFirstController = false; return; }
+    reloadForAppUpdate(false);
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then(registration => {
+      const checkForUpdate = () => registration.update().catch(() => {});
+      checkForUpdate();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+      window.addEventListener('focus', checkForUpdate);
+      window.addEventListener('online', checkForUpdate);
+      setInterval(checkForUpdate, 10 * 60 * 1000);
+    })
+    .catch(() => {});
+}
 function setupPwa() {
-  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  const loginFooter = document.querySelector('.login-footer');
+  if (loginFooter && !loginFooter.textContent.includes(APP_VERSION)) loginFooter.textContent += ` · ${APP_VERSION}`;
+  // Versão junto da marca no topo do menu: visível sem rolar no celular.
+  document.querySelectorAll('.brand small').forEach(el => {
+    if (!el.textContent.includes(APP_VERSION)) el.textContent = `OBRAS · ${APP_VERSION}`;
+  });
+  setupServiceWorkerUpdates();
   const installButton = document.getElementById('install-button');
   let deferredPrompt;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -1276,7 +1338,7 @@ function stopVoiceRecognition() {
   if (fab) fab.classList.remove('listening');
 }
 
-function startVoice(hint) {
+function startVoice(hint, attempt) {
   stopVoiceConfirmListening();
   voiceHint = hint || (state.page === 'pessoal' ? 'familia' : '');
   voiceFinalTranscript = '';
@@ -1339,7 +1401,16 @@ function startVoice(hint) {
     }
   };
   try { recognition.start(); } catch (error) {
-    voiceSetStatus('Não consegui iniciar o microfone', 'Toque em falar de novo ou digite a frase abaixo.');
+    // Android: iniciar logo após encerrar outra escuta pode lançar
+    // InvalidStateError. Tenta de novo com instância nova e respiro.
+    if ((attempt || 0) < 2) {
+      voiceSetStatus('Preparando o microfone...', 'Um instante, já vou ouvir.');
+      setTimeout(() => { if (document.getElementById('voice-status')) startVoice(voiceHint, (attempt || 0) + 1); }, 600);
+    } else {
+      voiceSetStatus('Não consegui iniciar o microfone', 'Toque em falar de novo ou digite a frase abaixo.');
+      const retry = document.getElementById('voice-stop');
+      if (retry) { retry.hidden = false; retry.textContent = 'Falar de novo'; retry.onclick = () => startVoice(voiceHint); }
+    }
   }
 }
 
@@ -1450,7 +1521,7 @@ function stopVoiceConfirmListening() {
 
 function voiceCommandIdle(message) {
   stopVoiceConfirmListening();
-  if (voiceSupported()) setVoiceCommandBar('idle', message || 'Toque para confirmar falando', 'Diga “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Ouvir comando');
+  if (voiceSupported()) setVoiceCommandBar('idle', message || 'Toque e fale “confirma”', 'Sem precisar rolar a tela: toque no botão e fale “confirma”, “cancela” ou “fala de novo”.', 'Tocar e falar confirma');
 }
 
 function executeVoiceConfirmCommand(command, heard) {
@@ -1479,6 +1550,10 @@ function startVoiceConfirmListening() {
   const current = voiceConfirmState;
   if (!current || !voiceSupported()) return;
   stopVoiceConfirmListening();
+  stopVoiceRecognition(); // garante que a escuta do lançamento soltou o microfone
+  current.transientErrors = 0;
+  current.rapidEnds = 0;
+  current.startFailures = 0;
   current.deadline = Date.now() + voiceConfirmTimeoutMs;
   current.timeoutTimer = setTimeout(() => {
     if (voiceConfirmState === current && current.listening) {
@@ -1489,9 +1564,10 @@ function startVoiceConfirmListening() {
   const launch = () => {
     if (voiceConfirmState !== current || !document.getElementById('voice-confirm-form')) return;
     if (Date.now() >= current.deadline) { voiceCommandIdle('Não ouvi o comando'); return; }
-    const recognition = new Recognition();
+    const recognition = new Recognition(); // instância nova a cada tentativa
     current.recognition = recognition;
     current.listening = true;
+    const startedAt = Date.now();
     recognition.lang = 'pt-BR';
     recognition.interimResults = true;
     recognition.continuous = false;
@@ -1521,10 +1597,21 @@ function startVoiceConfirmListening() {
       }
     };
     recognition.onerror = event => {
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') fatalError = 'Permissão do microfone negada. Libere o microfone ou use os botões abaixo.';
-      else if (event.error === 'network') fatalError = 'Sem internet para reconhecer a voz. Confira a conexão ou use os botões abaixo.';
-      else if (event.error === 'audio-capture') fatalError = 'Não encontrei o microfone deste aparelho. Use os botões abaixo.';
-      // 'no-speech' e 'aborted': tratados no onend, dentro da janela.
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        // Sem gesto do usuário o Android pode barrar a escuta automática:
+        // o caminho garantido é o botão grande (toque = gesto).
+        fatalError = 'A escuta automática não foi liberada neste aparelho. Toque no botão abaixo e fale “confirma” — sem precisar rolar a tela.';
+      } else if (event.error === 'network' || event.error === 'audio-capture' || event.error === 'aborted' || event.error === 'no-speech') {
+        // Transitórios típicos ao encadear reconhecimentos no Android
+        // (microfone ainda liberando, rede oscilando): reinicia dentro
+        // da janela em vez de desistir e pedir confirmação manual.
+        current.transientErrors = (current.transientErrors || 0) + 1;
+        if (current.transientErrors > 6) {
+          fatalError = event.error === 'network'
+            ? 'Sem internet para reconhecer a voz agora. Toque no botão abaixo para tentar de novo ou use os botões de confirmar.'
+            : 'O microfone não respondeu. Toque no botão abaixo e fale “confirma” ou use os botões de confirmar.';
+        }
+      }
     };
     recognition.onend = () => {
       if (voiceConfirmState !== current) return;
@@ -1533,27 +1620,42 @@ function startVoiceConfirmListening() {
       if (commandFound) { clearTimeout(current.timeoutTimer); executeVoiceConfirmCommand(commandFound, finalHeard); return; }
       if (fatalError) {
         stopVoiceConfirmListening();
-        setVoiceCommandBar('error', 'Não consegui ouvir o comando', fatalError, 'Tentar de novo');
+        setVoiceCommandBar('error', 'Não consegui ouvir o comando', fatalError, 'Tocar e falar confirma');
         return;
       }
       if (finalHeard) {
         // Falou algo que não é comando (inclusive frase longa com
         // "confirma" no meio): não executa nada e oferece tentar de novo.
         stopVoiceConfirmListening();
-        setVoiceCommandBar('idle', `Ouvi “${finalHeard}”, mas não é um comando`, 'Diga só “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Ouvir comando');
+        setVoiceCommandBar('idle', `Ouvi “${finalHeard}”, mas não é um comando`, 'Diga só “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Tocar e falar confirma');
         return;
       }
-      // Silêncio: continua ouvindo até o fim da janela.
+      // Silêncio ou erro transitório: continua ouvindo até o fim da
+      // janela, com respiro crescente se as sessões morrerem rápido
+      // demais (onend imediato sem resultado, comum no Android).
       if (Date.now() < current.deadline - 400) {
-        current.restartTimer = setTimeout(launch, 250);
+        const sessionMs = Date.now() - startedAt;
+        current.rapidEnds = sessionMs < 700 ? (current.rapidEnds || 0) + 1 : 0;
+        const delay = Math.min(400 + current.rapidEnds * 350, 2000);
+        setVoiceCommandBar('listening', 'Ouvindo... diga “confirma”', 'Ou fale “cancela” ou “fala de novo”. Tocar num campo pausa a escuta.', 'Parar de ouvir');
+        current.restartTimer = setTimeout(launch, delay);
       } else {
         voiceCommandIdle('Não ouvi o comando');
       }
     };
     try { recognition.start(); } catch (error) {
+      // InvalidStateError: reconhecimento anterior ainda encerrando.
+      // Retenta com instância nova e respiro, dentro da janela.
       current.listening = false;
-      stopVoiceConfirmListening();
-      setVoiceCommandBar('idle', 'Toque para confirmar falando', 'Diga “confirma”, “cancela” ou “fala de novo” — ou use os botões abaixo.', 'Ouvir comando');
+      current.recognition = null;
+      current.startFailures = (current.startFailures || 0) + 1;
+      if (current.startFailures <= 3 && Date.now() < current.deadline - 600) {
+        setVoiceCommandBar('listening', 'Preparando o microfone...', 'Um instante — já vou ouvir o “confirma”.', 'Parar de ouvir');
+        current.restartTimer = setTimeout(launch, 500 * current.startFailures);
+      } else {
+        stopVoiceConfirmListening();
+        setVoiceCommandBar('idle', 'Toque e fale “confirma”', 'Sem precisar rolar a tela: toque no botão e fale “confirma”, “cancela” ou “fala de novo”.', 'Tocar e falar confirma');
+      }
     }
   };
   launch();
@@ -1569,7 +1671,7 @@ function voiceCommandBarHtml(autoListen) {
   return `<div class="voice-command-bar ${autoListen ? 'listening' : 'idle'}" id="voice-command-bar" aria-live="polite">
     <span class="voice-command-icon">${icon('mic')}</span>
     <div class="voice-command-copy"><b id="voice-command-title">${autoListen ? 'Ouvindo... diga “confirma”' : 'Toque para confirmar falando'}</b><small id="voice-command-sub">Ou fale “cancela” ou “fala de novo”. Tocar num campo pausa a escuta.</small></div>
-    <button type="button" class="voice-command-toggle" id="voice-command-toggle" ${autoListen ? '' : ''}>${autoListen ? 'Parar de ouvir' : 'Ouvir comando'}</button>
+    <button type="button" class="voice-command-toggle" id="voice-command-toggle" ${autoListen ? '' : ''}>${autoListen ? 'Parar de ouvir' : 'Tocar e falar confirma'}</button>
   </div>`;
 }
 
@@ -1617,7 +1719,7 @@ function voiceConfirmModal(parsed, options) {
     // Se não salvou (valor inválido), a tela continua aberta: oferece
     // voltar a ouvir o comando.
     if (document.getElementById('voice-confirm-form') && voiceSupported()) {
-      setVoiceCommandBar('idle', 'Confira o valor e tente de novo', 'Diga “confirma” depois de corrigir — toque em Ouvir comando — ou use os botões abaixo.', 'Ouvir comando');
+      setVoiceCommandBar('idle', 'Confira o valor e tente de novo', 'Diga “confirma” depois de corrigir — toque no botão acima e fale — ou use os botões abaixo.', 'Tocar e falar confirma');
     }
   });
   if (autoListen && voiceSupported()) {
@@ -1625,7 +1727,7 @@ function voiceConfirmModal(parsed, options) {
     voiceConfirmState.startTimer = setTimeout(() => {
       if (voiceConfirmState) voiceConfirmState.startTimer = null;
       startVoiceConfirmListening();
-    }, 400);
+    }, 700);
   }
 }
 
