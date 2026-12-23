@@ -93,7 +93,8 @@ const ICON_PATHS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
-  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>'
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>'
 };
 const icon = (name, cls = 'icon') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`;
 
@@ -325,7 +326,7 @@ function personalPage() {
     <button class="secondary-button" data-family-action="next-month" aria-label="Próximo mês">${icon('chevronRight')}</button>
     <button class="secondary-button" data-family-action="this-month">Hoje</button>
     <span class="family-month-spacer"></span>
-    <button class="primary-button small-primary" data-family-action="new-income">${icon('plus','icon icon-sm')} Receita</button>
+    <button class="voice-inline-button" data-voice-start="familia">${icon('mic','icon icon-sm')} Falar lançamento</button><button class="primary-button small-primary" data-family-action="new-income">${icon('plus','icon icon-sm')} Receita</button>
     <button class="primary-button small-primary" data-family-action="new-commitment">${icon('plus','icon icon-sm')} Compromisso</button>
     <button class="secondary-button" data-family-action="new-expense">${icon('plus','icon icon-sm')} Gasto avulso</button>
     <button class="secondary-button" data-family-action="plan-settings">Ajustes do plano</button>
@@ -717,7 +718,7 @@ function dashboardPage() {
   return `
     <section class="page-heading">
       <div><span class="eyebrow">PAINEL DE CONTROLE</span><h1>Bom dia, Cleber.</h1><p>Acompanhe o que importa nas suas obras hoje.</p></div>
-      <div class="button-row"><button class="secondary-button" data-action="report">${icon('download','icon icon-sm')} Exportar resumo</button><button class="primary-button small-primary" data-action="new-expense">${icon('plus','icon icon-sm')} Registrar compra</button></div>
+      <div class="button-row"><button class="secondary-button" data-action="report">${icon('download','icon icon-sm')} Exportar resumo</button><button class="voice-inline-button" data-voice-start="obra">${icon('mic','icon icon-sm')} Falar lançamento</button><button class="primary-button small-primary" data-action="new-expense">${icon('plus','icon icon-sm')} Registrar compra</button></div>
     </section>
     <section class="command-hero">
       <div class="command-hero-main">
@@ -831,7 +832,7 @@ function navigate(page) { state.page = page; closeMobileMenu(); render(); window
 
 function openModal(content) { document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal">${content}</section></div>`; document.querySelector('.modal-backdrop').addEventListener('click', event => { if (event.target === event.currentTarget) closeModal(); }); document.querySelectorAll('[data-close-modal]').forEach(button => button.addEventListener('click', closeModal)); }
 function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
-function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label></div><div class="voice-note"><b class="voice-note-icon">${icon('camera')}</b><span><b>Registro por voz em breve:</b> fale a compra e confira os dados antes de salvar.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment') }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada na obra com sucesso.'); }); }
+function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label></div><div class="voice-note"><b class="voice-note-icon">${icon('camera')}</b><span><b>Registro por voz:</b> fale a compra e confira os dados antes de salvar. <button type="button" class="family-inline-link" data-voice-start="obra">Falar agora</button></span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment') }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada na obra com sucesso.'); }); }
 function quoteModal() { openModal(`<div class="modal-head"><div><h2>Novo orçamento</h2><p>Comece a proposta para um novo cliente.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="quote-form"><div class="form-grid"><label>Nome do cliente<input name="client" placeholder="Ex.: Ana Silva" required /></label><label>Nome da obra<input name="project" placeholder="Ex.: Reforma do apartamento" required /></label><label>Valor total<input name="value" type="number" min="0" step="0.01" placeholder="Ex.: 25000" required /></label><label>Validade<select><option>15 dias</option><option>30 dias</option></select></label></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Criar orçamento</button></div></form>`); document.getElementById('quote-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.quotes.unshift({ id: Date.now(), number: `ORC-${String(270 + state.data.quotes.length + 1).padStart(4, '0')}`, client: form.get('client'), project: form.get('project'), value: Number(form.get('value')), date: '13 jun 2026', status: 'Em negociação' }); save(); closeModal(); render(); toast('Orçamento criado e pronto para editar.'); }); }
 function workModal() { openModal(`<div class="modal-head"><div><h2>Nova obra</h2><p>Cadastre a obra para começar o acompanhamento.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="work-form"><div class="form-grid"><label>Nome da obra<input name="name" placeholder="Ex.: Reforma da casa" required /></label><label>Cliente<input name="client" placeholder="Ex.: João da Silva" required /></label><label class="full">Endereço<input name="address" placeholder="Bairro · Cidade/UF" required /></label><label>Valor contratado<input name="budget" type="number" min="0" step="0.01" required /></label><label>Prazo previsto<input name="deadline" placeholder="Ex.: 30 ago 2026" required /></label></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Cadastrar obra</button></div></form>`); document.getElementById('work-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); state.data.projects.push({ id: Date.now(), name: form.get('name'), client: form.get('client'), address: form.get('address'), budget: Number(form.get('budget')), spent: 0, progress: 0, status: 'Em andamento', tone: 'dark', deadline: form.get('deadline') }); save(); closeModal(); render(); toast('Nova obra cadastrada com sucesso.'); }); }
 function updateCalculation() {
@@ -916,7 +917,7 @@ function setupPwa() {
 }
 
 function expenseRows(expenses) { return expenses.map(expense => `<tr><td>${esc(expense.date)}</td><td class="description-cell"><b>${esc(expense.description)}</b><small>${esc(expense.supplier)}${expense.receiptName ? ` · ${icon('paperclip','icon icon-sm')} ${esc(expense.receiptName)}` : ''}</small></td><td>${projectById(expense.projectId)?.name || 'Sem obra'}</td><td><span class="category-tag">${esc(expense.category)}</span></td><td>${esc(expense.payment)}</td><td class="amount-negative">- ${currency(expense.amount)}</td></tr>`).join(''); }
-function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label><label class="full receipt-upload">Foto da nota ou comprovante <input id="receipt-file" name="receipt" type="file" accept="image/*" capture="environment" /><small id="receipt-caption">No iPhone, a câmera abre para fotografar a nota.</small></label></div><div class="voice-note"><b class="voice-note-icon">${icon('camera')}</b><span><b>Registro por voz em breve:</b> fale a compra e confira os dados antes de salvar.</span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); const receiptInput = document.getElementById('receipt-file'); receiptInput.addEventListener('change', () => { const file = receiptInput.files[0]; document.getElementById('receipt-caption').textContent = file ? `${file.name} pronto para anexar` : 'No iPhone, a câmera abre para fotografar a nota.'; }); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const persist = receiptData => { const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment'), receiptName: receiptInput.files[0]?.name || '', receiptData }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada com comprovante na obra.'); }; const file = receiptInput.files[0]; if (!file) return persist(''); const reader = new FileReader(); reader.onload = () => persist(reader.result); reader.readAsDataURL(file); }); }
+function expenseModal() { openModal(`<div class="modal-head"><div><h2>Registrar compra</h2><p>Registre agora para o gasto entrar no controle da obra.</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div><form id="expense-form"><div class="form-grid"><label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === state.selectedProjectId ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label><label>Valor da compra<input name="amount" type="number" min="0" step="0.01" placeholder="Ex.: 150,00" required /></label><label>Categoria<select name="category"><option>Material</option><option>Mão de obra</option><option>Serviço</option><option>Logística</option><option>Imposto</option></select></label><label class="full">Descrição<input name="description" placeholder="Ex.: 12 lixas, cimento, diária do ajudante" required /></label><label>Fornecedor / loja<input name="supplier" placeholder="Ex.: Casa Forte" required /></label><label>Forma de pagamento<select name="payment"><option>Pix</option><option>Dinheiro</option><option>Cartão final 2184</option><option>Boleto</option></select></label><label class="full receipt-upload">Foto da nota ou comprovante <input id="receipt-file" name="receipt" type="file" accept="image/*" capture="environment" /><small id="receipt-caption">No iPhone, a câmera abre para fotografar a nota.</small></label></div><div class="voice-note"><b class="voice-note-icon">${icon('camera')}</b><span><b>Registro por voz:</b> fale a compra e confira os dados antes de salvar. <button type="button" class="family-inline-link" data-voice-start="obra">Falar agora</button></span></div><div class="modal-footer"><button type="button" class="secondary-button" data-close-modal>Cancelar</button><button class="primary-button small-primary" type="submit">Salvar compra</button></div></form>`); const receiptInput = document.getElementById('receipt-file'); receiptInput.addEventListener('change', () => { const file = receiptInput.files[0]; document.getElementById('receipt-caption').textContent = file ? `${file.name} pronto para anexar` : 'No iPhone, a câmera abre para fotografar a nota.'; }); document.getElementById('expense-form').addEventListener('submit', event => { event.preventDefault(); const form = new FormData(event.currentTarget); const persist = receiptData => { const expense = { id: Date.now(), date: '13 jun 2026', projectId: Number(form.get('projectId')), amount: Number(form.get('amount')), category: form.get('category'), description: form.get('description'), supplier: form.get('supplier'), payment: form.get('payment'), receiptName: receiptInput.files[0]?.name || '', receiptData }; state.data.expenses.unshift(expense); const project = projectById(expense.projectId); project.spent += expense.amount; project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100)); save(); closeModal(); render(); toast('Compra registrada com comprovante na obra.'); }; const file = receiptInput.files[0]; if (!file) return persist(''); const reader = new FileReader(); reader.onload = () => persist(reader.result); reader.readAsDataURL(file); }); }
 
 function reportsPage() {
   const totalBudget = state.data.projects.reduce((sum, project) => sum + project.budget, 0);
@@ -938,3 +939,521 @@ setupPwa();
 function agendaRows(events) { return events.map(event => { const project = projectById(event.projectId); return `<div class="agenda-row"><div class="agenda-row-date"><b>${event.time}</b><small>${event.date}</small></div><span class="event-type ${event.type.toLowerCase()}">${event.type}</span><div class="agenda-row-main"><b>${esc(event.title)}</b><small>${project?.name || 'Geral'} · ${esc(event.note || 'Sem observação')}</small></div><span class="status ${event.status === 'Concluído' ? 'green' : event.priority === 'Alta' ? 'red' : 'amber'}">${event.status === 'Concluído' ? 'Concluído' : event.priority}</span><button class="route-action" data-action="route-event" data-event-id="${event.id}" title="Abrir mapa e rota da obra">${icon('mapPin','icon icon-sm')} <span>Mapa</span></button>${event.status !== 'Concluído' ? `<button class="round-action" data-action="complete-event" data-event-id="${event.id}" title="Concluir evento">${icon('check','icon icon-sm')}</button>` : ''}</div>`; }).join(''); }
 function workCards(projects) { if (!projects.length) return '<div class="page-empty"><b>Nenhuma obra encontrada.</b>Teste outro termo ou cadastre a próxima obra.</div>'; return projects.map(project => `<article class="work-card"><div class="work-card-top ${project.tone}"><span class="status ${statusClass(project.status)}">${project.status}</span><span class="work-ring">${ringSVG(project.progress, project.progress + '%', 'concluído', project.status === 'Atenção' ? 'tone-amber' : '')}</span></div><div class="work-card-content"><h3>${esc(project.name)}</h3><p>${esc(project.client)} · ${esc(project.address)}</p><div class="work-values"><div><span>ORÇAMENTO</span><b>${currency(project.budget)}</b></div><div><span>GASTO ATUAL</span><b>${currency(project.spent)}</b></div></div><div class="work-card-bottom"><div><div class="mini-progress"><i style="width:${project.progress}%"></i></div><small>${project.progress}% concluído · prazo ${project.deadline}</small></div><div class="work-card-actions"><button class="route-action" data-action="route-project" data-project-id="${project.id}" title="Abrir mapa e rota da obra">${icon('mapPin','icon icon-sm')} <span>Mapa</span></button><button class="round-action" data-project="${project.id}" aria-label="Ver detalhes de ${esc(project.name)}">${icon('arrowRight','icon icon-sm')}</button></div></div></div></article>`).join(''); }
 document.addEventListener('click', event => { const routeEvent = event.target.closest('[data-action="route-event"]'); const routeProject = event.target.closest('[data-action="route-project"]'); if (routeEvent) { const item = state.data.scheduleEvents.find(entry => entry.id === Number(routeEvent.dataset.eventId)); const project = projectById(item?.projectId); window.open(`https://maps.apple.com/?q=${encodeURIComponent(project?.address || project?.name || 'São Paulo')}`, '_blank', 'noopener'); } if (routeProject) { const project = projectById(routeProject.dataset.projectId); window.open(`https://maps.apple.com/?q=${encodeURIComponent(project?.address || project?.name || 'São Paulo')}`, '_blank', 'noopener'); } });
+
+/* ===== Lançamento por voz =====
+   O usuário fala ("Gastei 480 de porcelanato na obra da família Nunes,
+   paguei no Pix") e o sistema preenche. Nada é salvo sem a tela de
+   confirmação. Reconhecimento via Web Speech API do navegador
+   (Chrome Android / Safari iOS recente); sem suporte, o mesmo fluxo
+   aceita a frase digitada. Parser local, sem backend. */
+
+// VOICE-PARSER-START
+function voiceNormalize(text) {
+  return String(text || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+const VOICE_NUMBER_WORDS = {
+  zero: 0, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9,
+  dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
+  vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90,
+  cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quatrocentas: 400,
+  quinhentos: 500, quinhentas: 500, seiscentos: 600, seiscentas: 600, setecentos: 700, setecentas: 700,
+  oitocentos: 800, oitocentas: 800, novecentos: 900, novecentas: 900,
+};
+
+function voiceWordsToNumber(words) {
+  // Converte sequência de palavras numéricas ("tres mil e quinhentos") em número.
+  let total = 0;
+  let current = 0;
+  let seen = false;
+  for (const word of words) {
+    if (word === 'e') continue;
+    if (word === 'mil') { current = (current || 1) * 1000; total += current; current = 0; seen = true; continue; }
+    if (word === 'milhao' || word === 'milhoes') { current = (current || 1) * 1000000; total += current; current = 0; seen = true; continue; }
+    if (word in VOICE_NUMBER_WORDS) { current += VOICE_NUMBER_WORDS[word]; seen = true; continue; }
+    return null;
+  }
+  return seen ? total + current : null;
+}
+
+function voiceExtractAmount(normalized) {
+  // Retorna { amount, matchedText } ou null. Prioriza valores com R$/reais.
+  const candidates = [];
+  const numericPattern = /(r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d+(?:\.\d{1,2})?)(\s*(reais|real|contos?|pila))?/g;
+  let match;
+  while ((match = numericPattern.exec(normalized)) !== null) {
+    const raw = match[2];
+    const before = normalized.slice(Math.max(0, match.index - 12), match.index);
+    if (/\bdia\s*$/.test(before)) continue; // "dia 10" é vencimento, não valor
+    if (/^\d{4}$/.test(raw) && Number(raw) >= 2020 && Number(raw) <= 2100 && !match[1] && !match[4]) continue; // ano
+    let value;
+    if (raw.includes(',')) value = Number(raw.replace(/\./g, '').replace(',', '.'));
+    else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) value = Number(raw.replace(/\./g, ''));
+    else value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) continue;
+    let score = 0;
+    if (match[1]) score += 10;
+    if (match[4]) score += 10;
+    if (raw.includes('.') && raw.length > 4) score += 4;
+    if (value >= 20) score += 2;
+    if (/\b(gastei|paguei|comprei|recebi|caiu|entrou|vendi|salario|comissao|aluguel|mercado|diaria)\b[^.]{0,24}$/.test(before)) score += 3;
+    candidates.push({ amount: value, score, matchedText: match[0].trim(), index: match.index });
+  }
+  // Valor por extenso: sequência de palavras numéricas (com "e" no meio).
+  const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  for (let start = 0; start < tokens.length; start += 1) {
+    if (!(tokens[start] in VOICE_NUMBER_WORDS) && tokens[start] !== 'mil') continue;
+    if (tokens[start] === 'um' || tokens[start] === 'uma') {
+      const next = tokens[start + 1];
+      if (!(next in VOICE_NUMBER_WORDS) && next !== 'mil' && next !== 'reais') continue;
+    }
+    let end = start;
+    while (end + 1 < tokens.length && (tokens[end + 1] in VOICE_NUMBER_WORDS || tokens[end + 1] === 'mil' || tokens[end + 1] === 'milhao' || tokens[end + 1] === 'milhoes' || (tokens[end + 1] === 'e' && ((tokens[end + 2] in VOICE_NUMBER_WORDS) || tokens[end + 2] === 'mil')))) end += 1;
+    const words = tokens.slice(start, end + 1);
+    const value = voiceWordsToNumber(words);
+    if (value && value > 0) {
+      const after = tokens[end + 1];
+      let score = 1;
+      if (after === 'reais' || after === 'real' || after === 'conto' || after === 'contos') score += 10;
+      if (value >= 100) score += 3;
+      candidates.push({ amount: value, score, matchedText: words.join(' '), index: normalized.indexOf(words[0]) });
+    }
+    start = end;
+  }
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => b.score - a.score || b.amount - a.amount);
+  const best = candidates[0];
+  // Centavos falados: "480 reais e 50 centavos" / "quarenta e oito reais e cinquenta centavos"
+  const centsMatch = normalized.match(/(\d{1,2})\s*centavos/) || (() => {
+    const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+    const centsIndex = tokens.indexOf('centavos');
+    if (centsIndex < 1) return null;
+    const words = [];
+    for (let i = centsIndex - 1; i >= 0 && (tokens[i] in VOICE_NUMBER_WORDS || tokens[i] === 'e'); i -= 1) words.unshift(tokens[i]);
+    while (words[0] === 'e') words.shift();
+    const value = words.length ? voiceWordsToNumber(words) : null;
+    return value !== null && value > 0 && value < 100 ? ['centavos', String(value)] : null;
+  })();
+  if (centsMatch && Number.isInteger(best.amount)) {
+    const cents = Number(centsMatch[1]);
+    if (cents > 0 && cents < 100 && best.amount !== cents) best.amount = Math.round((best.amount + cents / 100) * 100) / 100;
+  }
+  return best;
+}
+
+const VOICE_FAMILY_KEYWORDS = [
+  ['Mercado', ['mercado', 'supermercado', 'feira', 'acougue', 'padaria']],
+  ['Combustível', ['combustivel', 'gasolina', 'etanol', 'diesel', 'posto']],
+  ['Farmácia', ['farmacia', 'remedio', 'medicamento']],
+  ['Dízimo/Ofertas', ['dizimo', 'oferta', 'ofertas', 'igreja', 'contribuicao']],
+  ['Aluguel', ['aluguel']],
+  ['Água', ['conta de agua', 'agua']],
+  ['Energia', ['conta de luz', 'energia', 'luz']],
+  ['Convênio médico', ['convenio medico', 'plano de saude']],
+  ['Convênio dental', ['convenio dental', 'dentista', 'plano dental']],
+  ['Lazer', ['lazer', 'restaurante', 'pizza', 'lanche', 'cinema', 'passeio', 'ifood']],
+  ['Assinaturas', ['assinatura', 'netflix', 'spotify', 'celular', 'internet', 'telefone']],
+  ['Reserva de emergência', ['reserva de emergencia', 'reserva']],
+  ['Metas/Investimento', ['investimento', 'investi', 'meta']],
+];
+const VOICE_WORK_KEYWORDS = [
+  ['Mão de obra', ['pedreiro', 'ajudante', 'diaria', 'mao de obra', 'eletricista', 'encanador', 'pintor', 'servente', 'equipe']],
+  ['Logística', ['frete', 'cacamba', 'entrega', 'transporte de material']],
+  ['Serviço', ['servico', 'locacao', 'aluguel de equipamento', 'betoneira']],
+  ['Imposto', ['imposto', 'taxa da obra', 'alvara']],
+  ['Material', ['porcelanato', 'cimento', 'argamassa', 'tijolo', 'areia', 'brita', 'material', 'esquadria', 'tinta', 'ferro', 'aco', 'madeira', 'piso', 'revestimento', 'fio', 'cano', 'telha', 'bloco', 'lixa', 'ferramenta']],
+];
+const VOICE_COMMITMENT_CATEGORIES = ['Dízimo/Ofertas', 'Água', 'Energia', 'Aluguel', 'Convênio dental', 'Convênio médico', 'Assinaturas', 'Reserva de emergência', 'Metas/Investimento'];
+
+function voiceFindCategory(normalized, table) {
+  for (const [category, keywords] of table) {
+    if (keywords.some(keyword => normalized.includes(keyword))) return category;
+  }
+  return null;
+}
+
+function voiceMatchProject(normalized, projects) {
+  let best = null;
+  let bestScore = 0;
+  for (const project of projects || []) {
+    const nameTokens = voiceNormalize(`${project.name} ${project.client || ''}`).split(/[^a-z0-9]+/)
+      .filter(token => token.length > 2 && !['residencia', 'familia', 'reforma', 'obra', 'casa'].includes(token));
+    let score = 0;
+    for (const token of nameTokens) if (new RegExp(`\\b${token}\\b`).test(normalized)) score += token.length > 4 ? 3 : 2;
+    if (normalized.includes(voiceNormalize(project.name))) score += 6;
+    if (score > bestScore) { bestScore = score; best = project; }
+  }
+  return bestScore >= 2 ? best : null;
+}
+
+function voiceParseDate(normalized, today) {
+  const base = today ? new Date(`${today}T12:00:00`) : new Date();
+  const toISO = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  if (/\bontem\b/.test(normalized)) { const d = new Date(base); d.setDate(d.getDate() - 1); return toISO(d); }
+  if (/\bamanha\b/.test(normalized)) { const d = new Date(base); d.setDate(d.getDate() + 1); return toISO(d); }
+  const dayMatch = normalized.match(/\bdia\s+(\d{1,2})\b/);
+  if (dayMatch && !/todo dia|vence dia|vencimento/.test(normalized)) {
+    const day = Math.min(31, Math.max(1, Number(dayMatch[1])));
+    return toISO(new Date(base.getFullYear(), base.getMonth(), day));
+  }
+  return toISO(base);
+}
+
+function parseVoiceCommand(text, options) {
+  const opts = options || {};
+  const role = opts.role || 'admin';
+  const hint = opts.hint || '';
+  const person = opts.person || (role === 'personal' ? 'Amanda' : 'Cleber');
+  const normalized = voiceNormalize(text);
+  if (!normalized) return { error: 'Não ouvi nada. Toque no microfone e fale o lançamento.' };
+  const amountInfo = voiceExtractAmount(normalized);
+  if (!amountInfo) return { error: 'Não entendi o valor. Tente falar assim: "Mercado 620 reais no cartão" ou "Recebi 3.500 de comissão".' };
+
+  const payment = /\bpix\b/.test(normalized) ? 'Pix'
+    : /debito automatico/.test(normalized) ? 'Débito automático'
+    : /\bboleto\b/.test(normalized) ? 'Boleto'
+    : /\bcartao\b/.test(normalized) ? 'Cartão'
+    : /\b(dinheiro|especie)\b/.test(normalized) ? 'Dinheiro'
+    : 'Pix';
+
+  const dueDayMatch = normalized.match(/todo dia\s+(\d{1,2})/) || normalized.match(/vence(?:r|mento)?\s+(?:no\s+)?dia\s+(\d{1,2})/) || normalized.match(/\bdia\s+(\d{1,2})\s+todo mes/);
+  const recurring = Boolean(dueDayMatch) || /\btodo mes\b|\bmensal(mente)?\b|\bpor mes\b|\brecorrente\b/.test(normalized);
+  const familyCategory = voiceFindCategory(normalized, VOICE_FAMILY_KEYWORDS);
+  const workCategory = voiceFindCategory(normalized, VOICE_WORK_KEYWORDS);
+  const project = role === 'admin' ? voiceMatchProject(normalized, opts.projects) : null;
+  const mentionsWork = role === 'admin' && (Boolean(project) || /\bobra\b/.test(normalized) || Boolean(workCategory));
+  const incomeCue = /\b(recebi|receber|caiu|entrou|salario|comissao|vendi|venda|vendas|pagamento recebido)\b/.test(normalized);
+  const pastExpenseCue = /\b(gastei|paguei|comprei|compras)\b/.test(normalized);
+
+  const strongIncomeCue = /\b(recebi|vendi|caiu|entrou)\b/.test(normalized);
+  let type;
+  if (recurring && !mentionsWork && !incomeCue) type = 'compromisso';
+  else if (incomeCue && (!mentionsWork || (strongIncomeCue && !project && !/\bobra\b/.test(normalized)))) type = 'receita';
+  else if (mentionsWork && hint !== 'familia') type = 'obra';
+  else if (!pastExpenseCue && familyCategory && VOICE_COMMITMENT_CATEGORIES.includes(familyCategory) && hint !== 'obra') type = 'compromisso';
+  else type = 'gasto';
+  if (role === 'personal' && type === 'obra') type = 'gasto';
+  if (hint === 'obra' && role === 'admin' && type === 'gasto' && !familyCategory) type = 'obra';
+
+  const dateISO = voiceParseDate(normalized, opts.today);
+  const cleanDescription = () => {
+    let description = ` ${normalized} `;
+    description = description
+      .replace(/r\$\s*[\d.,]+/g, ' ')
+      .replace(/\b\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?\b/g, ' ')
+      .replace(/\b\d+(?:,\d{1,2})?\s*(reais|real|contos?|pila|centavos)?\b/g, ' ')
+      .replace(/\b(gastei|paguei|comprei|recebi|caiu|entrou|vendi|foi|deu|no|na|em|do|da|dos|das|o|a|os|as|um|uma|pro|pra|para|por|todo|toda|mes|mensal|hoje|ontem|amanha|dia|vence|vencimento|pix|cartao|dinheiro|boleto|debito automatico|obra|reais|real)\b/g, ' ')
+      .replace(/\bdia\s+\d{1,2}\b/g, ' ')
+      .replace(/\b(zero|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|duzentas|trezentos|trezentas|quatrocentos|quatrocentas|quinhentos|quinhentas|seiscentos|seiscentas|setecentos|setecentas|oitocentos|oitocentas|novecentos|novecentas|mil|milhao|milhoes|centavos)\b/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    if (project) {
+      for (const token of voiceNormalize(project.name).split(/[^a-z0-9]+/).filter(Boolean)) {
+        description = description.replace(new RegExp(`\\b${token}\\b`, 'g'), ' ');
+      }
+      description = description.replace(/\s+/g, ' ').trim();
+    }
+    description = description.replace(/[,.;:!?]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(de|da|do|das|dos)\s+/i, '');
+    if (description.length < 3) return '';
+    return description.charAt(0).toUpperCase() + description.slice(1);
+  };
+
+  const result = {
+    type,
+    amount: amountInfo.amount,
+    description: cleanDescription(),
+    payment,
+    dateISO,
+    dueDay: dueDayMatch ? Math.min(31, Math.max(1, Number(dueDayMatch[1]))) : 10,
+    person,
+    transcript: String(text || '').trim(),
+  };
+  if (type === 'obra') {
+    result.category = workCategory || 'Material';
+    result.projectId = project ? project.id : (opts.selectedProjectId || (opts.projects && opts.projects[0] && opts.projects[0].id) || null);
+    if (!result.description) result.description = result.category === 'Mão de obra' ? 'Diária / mão de obra' : 'Compra para a obra';
+    const supplierMatch = normalized.match(/\b(?:na|no|da|do)\s+(casa forte|constrular|deposito [a-z]+|loja [a-z]+)\b/);
+    result.supplier = supplierMatch ? supplierMatch[1].replace(/\b\w/g, letter => letter.toUpperCase()) : 'Lançamento por voz';
+  } else if (type === 'receita') {
+    result.source = /comissao/.test(normalized) ? 'Comissão de vendas'
+      : /\b(vendi|venda|vendas)\b/.test(normalized) ? 'Vendas'
+      : /salario/.test(normalized) ? 'Salário' : 'Outras rendas';
+    result.category = result.source;
+    result.received = !/\b(vou receber|a receber|previsto|previsao|espero receber)\b/.test(normalized);
+    if (!result.description) result.description = result.source;
+    if (/amanda/.test(normalized)) result.person = 'Amanda';
+    if (/cleber/.test(normalized) && role === 'admin') result.person = 'Cleber';
+  } else if (type === 'compromisso') {
+    result.category = familyCategory || 'Outros';
+    if (!result.description) result.description = result.category;
+    result.person = 'Família';
+  } else {
+    result.category = familyCategory || 'Outros';
+    if (!result.description) result.description = result.category;
+    if (/amanda/.test(normalized)) result.person = 'Amanda';
+    if (/cleber/.test(normalized) && role === 'admin') result.person = 'Cleber';
+  }
+  return result;
+}
+// VOICE-PARSER-END
+
+/* ===== Interface de voz: botão flutuante, overlay e confirmação ===== */
+const VOICE_TYPE_LABELS = { obra: 'Despesa da obra', receita: 'Receita da família', compromisso: 'Compromisso mensal', gasto: 'Gasto da família' };
+let voiceRecognition = null;
+let voiceFinalTranscript = '';
+let voiceHint = '';
+
+function voiceSupported() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function voiceExamples() {
+  return state.user.role === 'personal'
+    ? ['“Mercado 620 reais no cartão”', '“Recebi 2.200 de salário hoje”', '“Aluguel 1.200 todo dia 10”']
+    : ['“Gastei 480 de porcelanato na obra, paguei no Pix”', '“Diária do pedreiro 580 reais, dinheiro”', '“Recebi 3.500 de comissão hoje”', '“Mercado 620 no cartão”'];
+}
+
+function voiceOverlayHtml(statusHtml) {
+  return `<div class="voice-overlay">
+    <button class="modal-close voice-close" data-voice-cancel aria-label="Fechar">${icon('x')}</button>
+    <div class="voice-orb" aria-hidden="true"><span class="voice-ring ring-1"></span><span class="voice-ring ring-2"></span><span class="voice-ring ring-3"></span><span class="voice-orb-core">${icon('mic')}</span></div>
+    <div class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 id="voice-status">${statusHtml}</h2>
+    <p class="voice-transcript" id="voice-transcript" aria-live="polite"></p>
+    <div class="voice-examples">${voiceExamples().map(example => `<span>${example}</span>`).join('')}</div>
+    <form id="voice-text-form" class="voice-text-form">
+      <input id="voice-text-input" type="text" placeholder="Ou digite a frase aqui" autocomplete="off" />
+      <button type="submit" class="secondary-button">Interpretar</button>
+    </form>
+    <div class="voice-actions">
+      <button type="button" class="secondary-button" data-voice-cancel>Cancelar</button>
+      <button type="button" class="primary-button small-primary" id="voice-stop" hidden>Parar e revisar</button>
+    </div>
+  </div>`;
+}
+
+function openVoiceOverlay(statusHtml) {
+  document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop voice-backdrop"><section class="modal voice-modal" role="dialog" aria-modal="true" aria-label="Lançamento por voz">${voiceOverlayHtml(statusHtml)}</section></div>`;
+  document.querySelectorAll('[data-voice-cancel]').forEach(button => button.addEventListener('click', () => { stopVoiceRecognition(); closeModal(); }));
+  document.getElementById('voice-text-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const text = document.getElementById('voice-text-input').value.trim();
+    if (text) { stopVoiceRecognition(); handleVoiceTranscript(text); }
+  });
+}
+
+function voiceSetStatus(status, transcript) {
+  const statusEl = document.getElementById('voice-status');
+  const transcriptEl = document.getElementById('voice-transcript');
+  if (statusEl) statusEl.innerHTML = status;
+  if (transcriptEl && transcript !== undefined) transcriptEl.textContent = transcript;
+}
+
+function stopVoiceRecognition() {
+  if (voiceRecognition) {
+    try { voiceRecognition.onresult = null; voiceRecognition.onerror = null; voiceRecognition.onend = null; voiceRecognition.stop(); } catch (error) { /* já parado */ }
+    voiceRecognition = null;
+  }
+  const fab = document.getElementById('voice-fab');
+  if (fab) fab.classList.remove('listening');
+}
+
+function startVoice(hint) {
+  voiceHint = hint || (state.page === 'pessoal' ? 'familia' : '');
+  voiceFinalTranscript = '';
+  if (!voiceSupported()) {
+    openVoiceOverlay('Voz não disponível neste navegador');
+    voiceSetStatus('Voz não disponível neste navegador', 'Este navegador não reconhece voz. Use o Chrome no Android ou o Safari atualizado no iPhone — ou digite a frase abaixo que eu interpreto do mesmo jeito.');
+    return;
+  }
+  openVoiceOverlay('Ouvindo... fale o lançamento');
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const recognition = new Recognition();
+  voiceRecognition = recognition;
+  recognition.lang = 'pt-BR';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+  recognition.maxAlternatives = 1;
+  const fab = document.getElementById('voice-fab');
+  if (fab) fab.classList.add('listening');
+  const stopButton = document.getElementById('voice-stop');
+  if (stopButton) {
+    stopButton.hidden = false;
+    stopButton.addEventListener('click', () => { try { recognition.stop(); } catch (error) { /* já parado */ } });
+  }
+  let finished = false;
+  recognition.onresult = event => {
+    let interim = '';
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      if (result.isFinal) voiceFinalTranscript += result[0].transcript;
+      else interim += result[0].transcript;
+    }
+    voiceSetStatus('Ouvindo...', (voiceFinalTranscript + interim).trim());
+  };
+  recognition.onerror = event => {
+    if (finished) return;
+    finished = true;
+    const messages = {
+      'not-allowed': 'Permissão do microfone negada. Libere o microfone nas configurações do navegador e tente de novo — ou digite a frase abaixo.',
+      'service-not-allowed': 'Permissão do microfone negada. Libere o microfone nas configurações do navegador e tente de novo — ou digite a frase abaixo.',
+      'no-speech': 'Não ouvi nada. Toque em falar de novo e diga o lançamento, ou digite abaixo.',
+      'audio-capture': 'Não encontrei o microfone deste aparelho. Você pode digitar a frase abaixo.',
+      'network': 'Sem internet para reconhecer a voz. Confira a conexão e tente de novo — ou digite a frase abaixo.',
+      'aborted': 'Escuta interrompida. Você pode falar de novo ou digitar a frase abaixo.',
+    };
+    stopVoiceRecognition();
+    voiceSetStatus('Não consegui ouvir', messages[event.error] || 'Algo deu errado ao ouvir. Tente de novo ou digite a frase abaixo.');
+    const retry = document.getElementById('voice-stop');
+    if (retry) { retry.hidden = false; retry.textContent = 'Falar de novo'; retry.onclick = () => startVoice(voiceHint); }
+  };
+  recognition.onend = () => {
+    if (finished) return;
+    finished = true;
+    const transcript = voiceFinalTranscript.trim();
+    stopVoiceRecognition();
+    if (transcript) handleVoiceTranscript(transcript);
+    else {
+      voiceSetStatus('Não entendi', 'Não consegui entender a frase. Fale de novo, por exemplo: “Mercado 620 reais no cartão” — ou digite abaixo.');
+      const retry = document.getElementById('voice-stop');
+      if (retry) { retry.hidden = false; retry.textContent = 'Falar de novo'; retry.onclick = () => startVoice(voiceHint); }
+    }
+  };
+  try { recognition.start(); } catch (error) {
+    voiceSetStatus('Não consegui iniciar o microfone', 'Toque em falar de novo ou digite a frase abaixo.');
+  }
+}
+
+function handleVoiceTranscript(text) {
+  const parsed = parseVoiceCommand(text, {
+    role: state.user.role,
+    hint: voiceHint,
+    person: state.user.role === 'personal' ? 'Amanda' : 'Cleber',
+    projects: state.data.projects,
+    selectedProjectId: state.selectedProjectId,
+    today: todayISO(),
+  });
+  if (parsed.error) {
+    openVoiceOverlay('Não entendi o lançamento');
+    voiceSetStatus('Não entendi o lançamento', `${parsed.error} Você falou: “${text}”`);
+    const retry = document.getElementById('voice-stop');
+    if (retry) { retry.hidden = false; retry.textContent = 'Falar de novo'; retry.onclick = () => startVoice(voiceHint); }
+    return;
+  }
+  voiceConfirmModal(parsed);
+}
+
+function voiceConfirmFields(parsed) {
+  const isAdmin = state.user.role === 'admin';
+  const typeOptions = Object.entries(VOICE_TYPE_LABELS)
+    .filter(([type]) => isAdmin || type !== 'obra')
+    .map(([type, label]) => `<option value="${type}" ${type === parsed.type ? 'selected' : ''}>${label}</option>`).join('');
+  let specific = '';
+  if (parsed.type === 'obra') {
+    specific = `
+      <label class="full">Obra<select name="projectId">${state.data.projects.map(project => `<option value="${project.id}" ${project.id === Number(parsed.projectId) ? 'selected' : ''}>${esc(project.name)}</option>`).join('')}</select></label>
+      <label>Categoria<select name="category">${['Material', 'Mão de obra', 'Serviço', 'Logística', 'Imposto'].map(category => `<option ${category === parsed.category ? 'selected' : ''}>${category}</option>`).join('')}</select></label>
+      <label>Fornecedor / loja<input name="supplier" value="${esc(parsed.supplier || 'Lançamento por voz')}" /></label>
+      <label>Data<input name="dateISO" type="date" value="${parsed.dateISO}" required /></label>
+      <label>Pagamento<select name="payment">${['Pix', 'Dinheiro', 'Cartão final 2184', 'Boleto'].map(payment => `<option ${payment === (parsed.payment === 'Cartão' ? 'Cartão final 2184' : parsed.payment) ? 'selected' : ''}>${payment}</option>`).join('')}</select></label>`;
+  } else if (parsed.type === 'receita') {
+    specific = `
+      <label>Quem recebe<select name="person">${personOptions(parsed.person, false)}</select></label>
+      <label>Fonte<select name="source">${INCOME_SOURCES.map(source => `<option ${source === parsed.source ? 'selected' : ''}>${source}</option>`).join('')}</select></label>
+      <label>Data<input name="dateISO" type="date" value="${parsed.dateISO}" required /></label>
+      <label class="family-check"><input name="received" type="checkbox" ${parsed.received ? 'checked' : ''} /> Já foi recebido</label>`;
+  } else if (parsed.type === 'compromisso') {
+    specific = `
+      <label>Categoria<select name="category">${categoryOptions(parsed.category)}</select></label>
+      <label>Responsável<select name="person">${personOptions(parsed.person || 'Família', true)}</select></label>
+      <label>Dia de vencimento<input name="dueDay" type="number" min="1" max="31" value="${parsed.dueDay || 10}" required /></label>
+      <label>A partir de<input name="monthKey" type="month" value="${parsed.dateISO.slice(0, 7)}" required /></label>`;
+  } else {
+    specific = `
+      <label>Categoria<select name="category">${categoryOptions(parsed.category)}</select></label>
+      <label>Quem realizou<select name="person">${personOptions(parsed.person, false)}</select></label>
+      <label>Data<input name="dateISO" type="date" value="${parsed.dateISO}" required /></label>
+      <label>Pagamento<select name="payment">${['Pix', 'Dinheiro', 'Cartão pessoal', 'Débito automático', 'Boleto'].map(payment => `<option ${payment === (parsed.payment === 'Cartão' ? 'Cartão pessoal' : parsed.payment) ? 'selected' : ''}>${payment}</option>`).join('')}</select></label>`;
+  }
+  return `
+    <label class="full">Tipo de lançamento<select name="type" id="voice-type-select">${typeOptions}</select></label>
+    <label>Valor (R$)<input name="amount" type="number" min="0" step="0.01" value="${parsed.amount}" required /></label>
+    <label>Descrição<input name="description" value="${esc(parsed.description || '')}" required /></label>
+    ${specific}`;
+}
+
+function voiceConfirmModal(parsed) {
+  openModal(`<div class="modal-head"><div><span class="eyebrow">LANÇAMENTO POR VOZ</span><h2>Confira antes de salvar</h2><p>Você falou: “${esc(parsed.transcript)}”</p></div><button class="modal-close" data-close-modal aria-label="Fechar">${icon('x')}</button></div>
+  <form id="voice-confirm-form"><div class="form-grid" id="voice-confirm-fields">${voiceConfirmFields(parsed)}</div>
+  <div class="voice-note"><b class="voice-note-icon">${icon('mic')}</b><span>Entendi como <b>${VOICE_TYPE_LABELS[parsed.type]}</b> de <b>${currency(parsed.amount)}</b>. Ajuste qualquer campo antes de confirmar — nada é salvo sem a sua confirmação.</span></div>
+  <div class="modal-footer voice-confirm-actions">
+    <button type="button" class="secondary-button" data-close-modal>Cancelar</button>
+    <button type="button" class="secondary-button" id="voice-retry">${icon('mic', 'icon icon-sm')} Falar de novo</button>
+    <button type="submit" class="primary-button small-primary">${icon('check', 'icon icon-sm')} Confirmar e salvar</button>
+  </div></form>`);
+  const form = document.getElementById('voice-confirm-form');
+  document.getElementById('voice-retry').addEventListener('click', () => startVoice(voiceHint));
+  document.getElementById('voice-type-select').addEventListener('change', event => {
+    const data = new FormData(form);
+    const updated = { ...parsed, type: event.target.value, amount: parseAmount(data.get('amount')) || parsed.amount, description: String(data.get('description') || parsed.description) };
+    if (updated.type === 'receita' && !updated.source) updated.source = 'Outras rendas';
+    if (updated.type === 'obra' && !updated.projectId) updated.projectId = state.selectedProjectId;
+    if ((updated.type === 'gasto' || updated.type === 'compromisso') && !FAMILY_CATEGORIES.some(category => category.name === updated.category)) updated.category = 'Outros';
+    voiceConfirmModal(updated);
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    saveVoiceEntry(new FormData(form), parsed);
+  });
+}
+
+function saveVoiceEntry(data, parsed) {
+  const type = data.get('type');
+  const amount = parseAmount(data.get('amount'));
+  const description = String(data.get('description') || '').trim() || VOICE_TYPE_LABELS[type];
+  if (!amount || amount <= 0) { toast('Informe um valor maior que zero para salvar.'); return; }
+  if (type === 'obra') {
+    if (state.user.role !== 'admin') { toast('Este perfil só lança na área da família.'); return; }
+    const project = projectById(data.get('projectId'));
+    const dateISO = data.get('dateISO') || todayISO();
+    state.data.expenses.unshift({ id: Date.now(), date: dateLabelFromISO(dateISO), dateISO, projectId: project.id, description, supplier: String(data.get('supplier') || 'Lançamento por voz'), category: data.get('category'), payment: data.get('payment'), amount });
+    project.spent += amount;
+    project.progress = Math.min(99, Math.round((project.spent / project.budget) * 100));
+    state.selectedProjectId = project.id;
+    save(); closeModal(); navigate('despesas');
+    toast(`Despesa de ${currency(amount)} lançada em ${project.name}.`);
+  } else if (type === 'receita') {
+    const dateISO = data.get('dateISO') || todayISO();
+    const monthKey = String(dateISO).slice(0, 7);
+    familyData().incomes.push({ id: Date.now(), person: data.get('person'), source: data.get('source'), description, monthKey, expected: amount, received: data.get('received') === 'on' ? amount : 0 });
+    state.familyMonth = monthKey;
+    save(); closeModal(); navigate('pessoal');
+    toast(`Receita de ${currency(amount)} lançada no planejamento da família.`);
+  } else if (type === 'compromisso') {
+    const category = data.get('category');
+    const monthKey = data.get('monthKey') || monthKeyOf(new Date());
+    const existing = familyData().commitments.find(item => item.category === category && voiceNormalize(item.name) === voiceNormalize(description));
+    const values = { name: description, category, person: data.get('person'), defaultAmount: amount, dueDay: Math.min(31, Math.max(1, Number(data.get('dueDay') || 10))), startMonthKey: monthKey, active: true };
+    if (existing) Object.assign(existing, values);
+    else familyData().commitments.push({ id: Date.now(), ...values });
+    state.familyMonth = monthKey;
+    save(); closeModal(); navigate('pessoal');
+    toast(existing ? `Compromisso ${description} atualizado para ${currency(amount)} por mês.` : `Compromisso ${description} de ${currency(amount)} por mês criado.`);
+  } else {
+    const dateISO = data.get('dateISO') || todayISO();
+    state.data.personalExpenses.unshift({ id: Date.now(), person: data.get('person'), amount, category: data.get('category'), description, payment: data.get('payment'), dateISO, date: dateLabelFromISO(dateISO), monthKey: String(dateISO).slice(0, 7) });
+    state.familyMonth = String(dateISO).slice(0, 7);
+    save(); closeModal(); navigate('pessoal');
+    toast(`Gasto de ${currency(amount)} lançado no planejamento da família.`);
+  }
+}
+
+function setupVoice() {
+  const fab = document.getElementById('voice-fab');
+  if (fab) fab.addEventListener('click', () => startVoice(state.page === 'pessoal' ? 'familia' : ''));
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-voice-start]');
+    if (trigger) { event.preventDefault(); startVoice(trigger.dataset.voiceStart || ''); }
+  });
+}
+setupVoice();
+window.TriadeVoice = { parseVoiceCommand, startVoice, voiceSupported };

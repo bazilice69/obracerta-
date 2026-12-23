@@ -33,6 +33,21 @@ Interface premium futurista: azul-petróleo profundo, ciano elétrico e vermelho
 - Menu e controle de interface por perfil: Amanda nunca vê módulos profissionais.
 - Persistência local no navegador via `localStorage`, adequada apenas à demonstração.
 
+## Lançamento por voz
+
+Toque no botão flutuante **Falar lançamento** (ou nos atalhos no painel, no planejamento da família e no registro de compra) e fale em português. O sistema interpreta a frase, preenche os campos e mostra uma **tela de confirmação editável** — nada é salvo sem confirmar.
+
+Exemplos que funcionam:
+
+- "Gastei 480 de porcelanato na obra da família Nunes, paguei no Pix" (despesa da obra)
+- "Diária do pedreiro 580 reais na reforma da sala comercial, dinheiro" (mão de obra)
+- "Recebi 3.500 de comissão hoje" / "Salário 4.200 caiu" (receita da família)
+- "Mercado 620 no cartão" / "Gastei 180 de combustível" (gasto da família)
+- "Aluguel 1.200 todo dia 10" / "Dízimo 670 todo mês" (compromisso recorrente)
+- Valores por extenso também: "quinhentos reais", "mil e duzentos", "480 reais e 50 centavos"
+
+Requisitos: Chrome no Android ou Safari atualizado no iPhone, internet ativa e permissão de microfone liberada para o site. Em navegador sem reconhecimento de voz, o mesmo fluxo aceita a frase digitada. O perfil da Amanda só lança por voz na área da família.
+
 ## Limites deste protótipo
 
 Login, permissões e persistência são simulados no navegador: os dados ficam no `localStorage` de cada aparelho, sem sincronização entre os celulares do casal e sem backend. A versão real deve usar backend, banco de dados, autenticação segura e regras de autorização no servidor para impedir acesso indevido mesmo por URL direta.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'triade-obras-v6';
+const CACHE_NAME = 'triade-obras-v7';
 const APP_SHELL = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', event => {
