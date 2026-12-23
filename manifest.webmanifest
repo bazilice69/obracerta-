@@ -4,8 +4,8 @@
   "description": "Gestão profissional de obras e planejamento financeiro da família.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#101114",
-  "theme_color": "#101114",
+  "background_color": "#050b14",
+  "theme_color": "#050b14",
   "lang": "pt-BR",
   "icons": [
     {

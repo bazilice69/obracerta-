@@ -13,6 +13,10 @@ O protótipo é estático. Abra `index.html` em um navegador ou publique os arqu
 | Cleber Martins | `cleber@triadeobras.com` | `123456` | Todos os módulos profissionais, calculadora de obra e área pessoal do casal. |
 | Amanda Martins | `amanda@triadeobras.com` | `123456` | Somente o planejamento financeiro da família. Não recebe menu, dados ou relatórios de obras. |
 
+## Visual
+
+Interface premium futurista: azul-petróleo profundo, ciano elétrico e vermelho da marca, superfícies em vidro com luz controlada, anéis de progresso, gráficos vivos, centro de comando no painel, saldo previsto em destaque no planejamento da família e barra de navegação inferior no celular. Ícones SVG próprios, sem emojis e sem dependência externa (funciona offline como PWA).
+
 ## Funcionalidades demonstráveis
 
 - Painel com obras, orçado, gasto, saldo e alertas.
