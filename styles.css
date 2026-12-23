@@ -2001,6 +2001,39 @@ body.drive-active .voice-fab, body.drive-active .drive-fab, body.drive-active .b
   border: 1px solid rgba(52,211,153,.45); background: rgba(16,185,129,.13); color: #d1fae5; font-size: 13.5px; line-height: 1.5;
 }
 .receipt-ai-confidence.manual { border-color: rgba(252,211,77,.45); background: rgba(245,158,11,.12); color: #fef3c7; }
+/* v14: banner de foto própria ainda não lida — grande e impossível de não ver */
+.receipt-ai-own-photo-alert {
+  display: flex; gap: 14px; align-items: flex-start; margin-bottom: 18px; padding: 16px;
+  border: 1.5px solid rgba(252,211,77,.75); border-radius: 18px;
+  background: linear-gradient(150deg, rgba(245,158,11,.28), rgba(245,158,11,.12) 60%, rgba(4,12,24,.35));
+  box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 34px rgba(245,158,11,.28), inset 0 1px 0 rgba(255,255,255,.25);
+  color: #fff7e0;
+}
+.receipt-ai-own-photo-alert-icon {
+  flex: 0 0 auto; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px;
+  background: linear-gradient(140deg, rgba(252,211,77,.5), rgba(245,158,11,.35)); color: #fde68a;
+  border: 1px solid rgba(253,230,138,.6);
+}
+.receipt-ai-own-photo-alert-copy { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.receipt-ai-own-photo-alert-copy b { font-size: 17px; letter-spacing: -.01em; }
+.receipt-ai-own-photo-alert-copy p { margin: 0; font-size: 14px; line-height: 1.6; color: #fef3c7; overflow-wrap: anywhere; }
+.receipt-ai-own-photo-alert-copy small { color: rgba(254,243,199,.75); font-size: 12px; overflow-wrap: anywhere; }
+.receipt-ai-example-button {
+  justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px;
+  padding: 0 16px; border-radius: 13px; cursor: pointer; color: #fff; font-weight: 800; font-size: 14px;
+  border: 1px solid rgba(196,181,253,.6);
+  background: linear-gradient(135deg, rgba(124,108,255,.9), rgba(34,211,238,.55));
+  box-shadow: 0 12px 28px rgba(0,0,0,.4), 0 0 24px rgba(139,92,246,.35);
+}
+.receipt-ai-own-photo-preview {
+  flex: 0 0 auto; width: 92px; height: 92px; object-fit: cover; border-radius: 14px;
+  border: 1px solid rgba(253,230,138,.55); background: #04101f;
+}
+@media (max-width: 560px) {
+  .receipt-ai-own-photo-alert { flex-wrap: wrap; }
+  .receipt-ai-own-photo-preview { width: 100%; height: 150px; }
+  .receipt-ai-example-button { justify-self: stretch; justify-content: center; }
+}
 .receipt-ai-items-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #a5f3fc; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .receipt-ai-items { display: grid; gap: 9px; }
 .receipt-ai-item {

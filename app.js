@@ -1,6 +1,6 @@
 /* Versão do aplicativo exibida no login e no menu (conferir no aparelho
    se a atualização chegou). Subir junto com o CACHE_NAME do sw.js. */
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 
 const initialData = {
   projects: [
@@ -2314,14 +2314,18 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') driveRequestWakeLock();
 });
 
-/* ===== Demo IA: leitura de foto da nota (v13) =====
+/* ===== Demo IA: leitura de foto da nota (v13, aviso v14) =====
    Demonstração simulada com notas de exemplo renderizadas na UI:
    a extração é conhecida e conferível, e o lançamento salvo é real
    (obra ou família). NÃO há IA real nem backend nesta versão — a
    leitura automática de qualquer foto entra na versão com IA
-   conectada (chave fora do site). Foto própria: preview + campos
-   editáveis para preenchimento/conferência manual, sem inventar
-   valores. Amanda só vê cenários e destino da família. */
+   conectada (chave fora do site). Foto própria NÃO passa pela
+   animação de leitura (v14, após teste real do Thiago fotografando
+   uma parede): vai direto para a conferência manual com banner de
+   aviso impossível de não ver, preview e campos vazios editáveis,
+   sem inventar valores nem afirmar o conteúdo da foto. Amanda só
+   vê cenários e destino da família. */
+const RECEIPT_AI_OWN_PHOTO_NOTICE = 'Foto recebida. Nesta demonstração, a leitura automática funciona nas notas de exemplo; foto própria ainda não é lida — complete os campos ou use uma nota de exemplo. Na versão com IA conectada, qualquer nota é lida automaticamente.';
 const RECEIPT_AI_SCENARIOS = [
   {
     id: 'material-obra', scope: 'obra', title: 'Nota de material de obra', hint: 'Depósito · porcelanato e argamassa',
@@ -2388,7 +2392,7 @@ function openReceiptAi(context) {
           <label class="receipt-ai-photo-button">${icon('camera')} Fotografar a nota<input type="file" accept="image/*" capture="environment" data-receipt-ai-photo hidden /></label>
           <label class="receipt-ai-photo-button secondary">${icon('paperclip')} Escolher foto<input type="file" accept="image/*" data-receipt-ai-photo hidden /></label>
         </div>
-        <p class="receipt-ai-note">Nesta demonstração, a leitura automática funciona nas notas de exemplo. Com a sua foto, você confere e completa os campos — a leitura de qualquer foto entra na versão com IA conectada.</p>
+        <p class="receipt-ai-note"><b>Atenção:</b> nesta demonstração, a leitura automática funciona só nas notas de exemplo. Foto própria ainda não é lida — os campos vêm vazios para você completar. A leitura de qualquer foto entra na versão com IA conectada.</p>
       </div>
     </div>
     <div class="modal-footer"><button type="button" class="secondary-button" data-receipt-ai-close>Fechar</button></div>
@@ -2403,7 +2407,7 @@ function openReceiptAi(context) {
     if (!file) return;
     if (receiptAi.photoUrl) URL.revokeObjectURL(receiptAi.photoUrl);
     receiptAi.photoUrl = URL.createObjectURL(file);
-    receiptAiStartScan({ photoUrl: receiptAi.photoUrl, photoName: file.name, context });
+    receiptAiOwnPhoto({ photoUrl: receiptAi.photoUrl, photoName: file.name, context });
   }));
 }
 function bindReceiptAiCommon() {
@@ -2421,27 +2425,38 @@ function receiptAiPaperHtml(scenario) {
     <small class="receipt-paper-foot">Obrigado pela preferência</small>
   </div>`;
 }
+function receiptAiOwnPhoto(source) {
+  /* Foto própria: sem animação de leitura e sem etapas de
+     "identificando" — nada foi lido. Direto para a conferência
+     manual, onde o banner de aviso fica fixo no topo. */
+  receiptAiClearTimers();
+  const isAdmin = state.user.role === 'admin';
+  const obraContext = source.context === 'obra' && isAdmin;
+  receiptAi.draft = {
+    supplier: '', dateISO: todayISO(), payment: 'Pix', category: obraContext ? 'Material' : 'Mercado',
+    description: '', items: [{ description: '', qty: 1, unit: 0 }], total: 0, confidence: null,
+    destination: obraContext ? String(state.selectedProjectId || state.data.projects[0]?.id || '') : 'familia',
+    scope: obraContext ? 'obra' : 'familia', simulated: false, ownPhoto: true,
+    photoName: source.photoName || '', photoUrl: source.photoUrl || '',
+  };
+  receiptAiConfirm();
+}
 function receiptAiStartScan(source) {
   receiptAiClearTimers();
   const scenario = source.scenario || null;
+  if (!scenario) { receiptAiOwnPhoto(source); return; }
   const isAdmin = state.user.role === 'admin';
-  const draft = scenario ? {
+  const draft = {
     supplier: scenario.supplier, dateISO: todayISO(), payment: scenario.payment, category: scenario.category,
     description: scenario.description, items: structuredClone(scenario.items),
     total: receiptAiItemsTotal(scenario.items), confidence: scenario.confidence,
     destination: scenario.scope === 'obra' && isAdmin ? String(state.selectedProjectId || state.data.projects[0]?.id || '') : 'familia',
     scope: scenario.scope, simulated: true,
-  } : {
-    supplier: '', dateISO: todayISO(), payment: 'Pix', category: source.context === 'obra' && isAdmin ? 'Material' : 'Mercado',
-    description: '', items: [{ description: '', qty: 1, unit: 0 }], total: 0, confidence: null,
-    destination: source.context === 'obra' && isAdmin ? String(state.selectedProjectId || state.data.projects[0]?.id || '') : 'familia',
-    scope: source.context === 'obra' && isAdmin ? 'obra' : 'familia', simulated: false, photoName: source.photoName || '',
   };
   receiptAi.draft = draft;
-  const visual = scenario ? receiptAiPaperHtml(scenario)
-    : `<div class="receipt-photo-wrap"><img src="${esc(source.photoUrl)}" alt="Foto da nota enviada" /></div>`;
+  const visual = receiptAiPaperHtml(scenario);
   openModal(`<div class="receipt-ai">
-    ${receiptAiHead(scenario ? 'Lendo a nota de exemplo…' : 'Sua foto entrou. Na versão com IA conectada, a leitura é automática; aqui você confere e completa.')}
+    ${receiptAiHead('Lendo a nota de exemplo…')}
     <div class="receipt-scan-stage">
       <div class="receipt-scan-visual">${visual}<span class="receipt-scan-line" aria-hidden="true"></span><span class="receipt-scan-corners" aria-hidden="true"></span></div>
       <div class="receipt-scan-side">
@@ -2515,8 +2530,17 @@ function receiptAiConfirm() {
       <button type="button" class="receipt-ai-item-remove" data-receipt-ai-remove="${index}" aria-label="Remover item">${icon('x', 'icon icon-sm')}</button>
     </div>`).join('');
   openModal(`<div class="receipt-ai">
-    ${receiptAiHead(draft.simulated ? 'Confira o que a leitura encontrou. Ajuste o que precisar — nada é salvo sem a sua confirmação.' : 'Complete e confira os dados da sua nota. Nada é salvo sem a sua confirmação.')}
-    ${draft.confidence ? `<div class="receipt-ai-confidence">${icon('spark', 'icon icon-sm')}<span>Leitura com <b>${draft.confidence}% de confiança</b> · total conferido com a soma dos itens</span></div>` : `<div class="receipt-ai-confidence manual">${icon('camera', 'icon icon-sm')}<span>Foto recebida${draft.photoName ? `: <b>${esc(draft.photoName)}</b>` : ''} · preenchimento manual nesta demonstração</span></div>`}
+    ${receiptAiHead(draft.simulated ? 'Confira o que a leitura encontrou. Ajuste o que precisar — nada é salvo sem a sua confirmação.' : 'Foto recebida, mas ainda não lida. Complete os campos abaixo — nada é salvo sem a sua confirmação.')}
+    ${draft.confidence ? `<div class="receipt-ai-confidence">${icon('spark', 'icon icon-sm')}<span>Leitura com <b>${draft.confidence}% de confiança</b> · total conferido com a soma dos itens</span></div>` : `<div class="receipt-ai-own-photo-alert" role="alert" data-receipt-ai-own-photo-alert>
+      <span class="receipt-ai-own-photo-alert-icon">${icon('alert')}</span>
+      <div class="receipt-ai-own-photo-alert-copy">
+        <b>Foto recebida, mas ainda não lida</b>
+        <p>${esc(RECEIPT_AI_OWN_PHOTO_NOTICE)}</p>
+        ${draft.photoName ? `<small>Arquivo: ${esc(draft.photoName)}</small>` : ''}
+        <button type="button" class="receipt-ai-example-button" data-receipt-ai-example>${icon('receipt', 'icon icon-sm')} Usar nota de exemplo</button>
+      </div>
+      ${draft.photoUrl ? `<img class="receipt-ai-own-photo-preview" src="${esc(draft.photoUrl)}" alt="Sua foto enviada" />` : ''}
+    </div>`}
     <form id="receipt-ai-form" class="form-grid receipt-ai-form">
       <label>Fornecedor<input name="supplier" value="${esc(draft.supplier)}" placeholder="Ex.: Casa Forte Materiais" required /></label>
       <label>Data<input name="dateISO" type="date" value="${esc(draft.dateISO)}" required /></label>
@@ -2538,6 +2562,7 @@ function receiptAiConfirm() {
     </form>
   </div>`);
   bindReceiptAiCommon();
+  document.querySelector('[data-receipt-ai-example]')?.addEventListener('click', () => openReceiptAi(draft.scope));
   const form = document.getElementById('receipt-ai-form');
   const readDraft = () => {
     const data = new FormData(form);
